@@ -257,7 +257,9 @@ class Daemon:
         self.last_status = 0.0
         self.recent = []
         self.started_at = time.time()
-        self.last_error = ""
+        self.last_error = ""        # 人读的日志文本
+        self.last_error_code = ""   # 给界面翻译用的错误码
+        self.last_error_dev = ""    # 相关设备名
         self._load_recent()
 
     # ---- recent ----
@@ -344,7 +346,9 @@ class Daemon:
                 pass
             log("已接管: %s" % st.dev.name)
         except OSError as ex:
-            self.last_error = "独占失败 %s: %s" % (st.dev.name, ex)
+            self.last_error = "独占失败 / grab failed %s: %s" % (st.dev.name, ex)
+            self.last_error_code = "grab_failed"
+            self.last_error_dev = st.dev.name
             log(self.last_error)
 
     def _ungrab(self, st):
@@ -426,8 +430,11 @@ class Daemon:
             return False
         self.paused.add(st.dev.name)
         self._ungrab(st)
-        self.last_error = ("「%s」输入节奏像人在打字(不像扫码枪), 已自动放开。"
-                           "如果确实是扫码枪, 到界面重新勾选一次即可。" % st.dev.name)
+        self.last_error = ("「%s」输入节奏像人在打字(不像扫码枪), 已自动放开 / "
+                           "released: typing speed looks human, not a scanner"
+                           % st.dev.name)
+        self.last_error_code = "human_typing"
+        self.last_error_dev = st.dev.name
         log(self.last_error)
         self.write_status(force=True)
         return True
@@ -521,7 +528,9 @@ class Daemon:
             "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "paused": sorted(self.paused),
             "last_error": self.last_error,
-            "version": "2.0.0",
+            "last_error_code": self.last_error_code,
+            "last_error_dev": self.last_error_dev,
+            "version": "2.1.0",
         }
         try:
             atomic_write(STATUS_F, json.dumps(status, ensure_ascii=False, indent=2))
@@ -556,6 +565,8 @@ class Daemon:
                             log("设备列表已更新, 解除自动暂停")
                             self.paused.clear()
                             self.last_error = ""
+                            self.last_error_code = ""
+                            self.last_error_dev = ""
                     if bool(self.cfg.get("enabled")) != was_enabled:
                         self.apply_enabled()
                     self.rescan()
@@ -635,7 +646,8 @@ def main():
             except Exception:
                 pass
         try:
-            app.last_error = "守护进程已退出"
+            app.last_error = "守护进程已退出 / daemon stopped"
+            app.last_error_code = "stopped"
             app.states = {}
             app.write_status(force=True)
         except Exception:

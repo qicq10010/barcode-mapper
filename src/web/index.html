@@ -48,8 +48,8 @@ body{
   position:absolute;top:0;line-height:56px;font-size:14px;font-weight:700;
   color:#fff;letter-spacing:1px;
 }
-.switch span.l{left:14px;opacity:0}
-.switch span.r{right:14px;opacity:1}
+.switch span.l{left:13px;opacity:0}
+.switch span.r{right:13px;opacity:1}
 .switch.on span.l{opacity:1}
 .switch.on span.r{opacity:0}
 
@@ -60,6 +60,18 @@ body{
 .pill.ok{background:var(--on-bg);color:var(--on)}
 .pill.bad{background:var(--off-bg);color:var(--off)}
 .pill.warn{background:var(--warn-bg);color:var(--warn)}
+
+/* ---------- 语言切换 ---------- */
+.lang{
+  position:absolute;top:0;right:0;display:flex;border:1px solid var(--line);
+  border-radius:8px;overflow:hidden;background:var(--card);
+}
+.lang button{
+  border:none;background:transparent;font:inherit;font-size:13px;font-weight:700;
+  padding:5px 11px;cursor:pointer;color:var(--dim);
+}
+.lang button.sel{background:var(--accent);color:#fff}
+.langwrap{position:relative;height:30px;margin-bottom:6px}
 
 /* ---------- 标签页 ---------- */
 .tabs{display:flex;gap:6px;margin:18px 0 0;flex-wrap:wrap}
@@ -183,62 +195,69 @@ code{background:#eef1f4;padding:1px 6px;border-radius:4px;font-size:13.5px}
 <body>
 <div class="wrap">
 
+  <div class="langwrap">
+    <div class="lang">
+      <button data-lang="zh">中文</button><button data-lang="en">EN</button>
+    </div>
+  </div>
+
   <div class="master" id="master">
-    <button class="switch" id="sw" aria-label="总开关">
-      <span class="l">开</span><span class="r">关</span>
+    <button class="switch" id="sw" aria-label="switch">
+      <span class="l" data-i18n="swOn"></span><span class="r" data-i18n="swOff"></span>
     </button>
     <div class="grow">
-      <h1 id="mTitle">条码映射管理</h1>
-      <div class="mstat" id="mStat">正在读取状态…</div>
+      <h1 id="mTitle"></h1>
+      <div class="mstat" id="mStat"></div>
     </div>
     <div style="text-align:right">
-      <div id="svcPill" class="pill bad">未运行</div>
+      <div id="svcPill" class="pill bad"></div>
       <div class="mstat" style="margin-top:5px" id="devStat">—</div>
     </div>
   </div>
 
   <div class="tabs">
-    <button data-t="map" class="sel">映射表</button>
-    <button data-t="dev">扫码枪</button>
-    <button data-t="imp">批量导入</button>
-    <button data-t="set">设置</button>
+    <button data-t="map" class="sel" data-i18n="tabMap"></button>
+    <button data-t="dev" data-i18n="tabDev"></button>
+    <button data-t="imp" data-i18n="tabImp"></button>
+    <button data-t="set" data-i18n="tabSet"></button>
   </div>
 
   <!-- ============ 映射表 ============ -->
   <section class="panel" id="p-map">
     <div class="sec">
-      <h2>新增 / 修改<span class="sub">填好点保存，3 秒内自动生效</span></h2>
+      <h2><span data-i18n="addTitle"></span><span class="sub" data-i18n="addSub"></span></h2>
       <div class="row">
-        <label class="fld">原条码（商品上印的）
+        <label class="fld"><span data-i18n="lblSrc"></span>
           <input type="text" id="fSrc" placeholder="4006381333931" autocomplete="off">
         </label>
-        <label class="fld">新条码（收银系统认的）
+        <label class="fld"><span data-i18n="lblDst"></span>
           <input type="text" id="fDst" placeholder="20000101" autocomplete="off">
         </label>
-        <label class="fld">备注（可不填）
-          <input type="text" id="fNote" placeholder="哪个商品" autocomplete="off">
+        <label class="fld"><span data-i18n="lblNote"></span>
+          <input type="text" id="fNote" data-i18n-ph="phNote" autocomplete="off">
         </label>
-        <button class="btn pri" id="bSave">保存</button>
-        <button class="btn" id="bClear" hidden>取消</button>
+        <button class="btn pri" id="bSave"></button>
+        <button class="btn" id="bClear" hidden data-i18n="btnCancel"></button>
       </div>
       <div id="recentBox" style="margin-top:14px" hidden>
-        <div class="muted" style="margin-bottom:7px">最近扫过的条码（点一下填进上面）：</div>
+        <div class="muted" style="margin-bottom:7px" data-i18n="recentHint"></div>
         <div class="chips" id="recent"></div>
       </div>
     </div>
 
     <div class="sec">
-      <h2>全部映射 <span class="sub" id="cnt"></span></h2>
+      <h2><span data-i18n="allTitle"></span> <span class="sub" id="cnt"></span></h2>
       <div class="row" style="margin-bottom:12px">
-        <input type="text" id="q" placeholder="搜索条码或备注…" style="flex:1 1 240px">
-        <button class="btn" id="bDel" disabled>删除选中</button>
-        <button class="btn" id="bExport">导出备份</button>
+        <input type="text" id="q" data-i18n-ph="phSearch" style="flex:1 1 240px">
+        <button class="btn" id="bDel" disabled></button>
+        <button class="btn" id="bExport" data-i18n="btnExport"></button>
       </div>
       <div class="tbox">
         <table>
           <thead><tr>
             <th style="width:38px"><input type="checkbox" id="chkAll"></th>
-            <th>原条码</th><th>新条码</th><th class="note">备注</th><th></th>
+            <th data-i18n="thSrc"></th><th data-i18n="thDst"></th>
+            <th class="note" data-i18n="thNote"></th><th></th>
           </tr></thead>
           <tbody id="tb"></tbody>
         </table>
@@ -248,92 +267,82 @@ code{background:#eef1f4;padding:1px 6px;border-radius:4px;font-size:13.5px}
 
   <!-- ============ 扫码枪 ============ -->
   <section class="panel" id="p-dev" hidden>
-    <h2>选择要接管的扫码枪<span class="sub">勾上就生效，不用重启</span></h2>
+    <h2><span data-i18n="devTitle"></span><span class="sub" data-i18n="devSub"></span></h2>
     <div class="note-box info">
-      <b>怎么认出哪个是扫码枪</b>
-      拿不准就先不勾，用扫码枪扫一下，到「映射表」页看「最近扫过的条码」——
-      有记录就说明已经勾对了。键盘、触摸屏、支付设备已经自动锁住，勾不了。
+      <b data-i18n="devNoteHead"></b>
+      <span data-i18n="devNoteBody"></span>
     </div>
     <div id="devs"></div>
-    <div class="ftr"><button class="btn pri" id="bDev">保存选择</button></div>
+    <div class="ftr"><button class="btn pri" id="bDev" data-i18n="btnDevSave"></button></div>
   </section>
 
   <!-- ============ 导入 ============ -->
   <section class="panel" id="p-imp" hidden>
-    <h2>从表格批量导入</h2>
+    <h2 data-i18n="impTitle"></h2>
     <div class="note-box">
-      <b>表格格式：第一列＝原条码，第二列＝新条码，第三列＝备注（可省略）</b>
-      第一行是不是标题都行，程序会自动跳过。
+      <b data-i18n="impFmtHead"></b>
+      <span data-i18n="impFmtBody"></span>
       <ul>
-        <li>支持 <code>.csv</code>、<code>.txt</code><span id="xlsxYes">、<code>.xlsx</code></span></li>
-        <li>Excel/WPS 存 CSV 时请选「CSV UTF-8」</li>
-        <li>条码被存成 <code>6.9E+12</code> 这种的会自动跳过并提示，不会写坏表</li>
+        <li><span data-i18n="impLi1a"></span> <code>.csv</code><span data-i18n="impSep"></span><code>.txt</code><span id="xlsxYes"><span data-i18n="impSep"></span><code>.xlsx</code></span></li>
+        <li data-i18n="impLi2"></li>
+        <li data-i18n="impLi3"></li>
       </ul>
     </div>
     <div class="row">
       <input type="file" id="file" accept=".csv,.txt,.tsv,.xlsx,.xlsm" style="flex:1 1 260px">
     </div>
-    <div class="note-box info" style="margin-top:20px">
-      导入前会先让你看清楚「新增多少条、改掉多少条」，确认了才写入；
-      写入前自动备份一份旧表。
-    </div>
+    <div class="note-box info" style="margin-top:20px" data-i18n="impNote"></div>
   </section>
 
   <!-- ============ 设置 ============ -->
   <section class="panel" id="p-set" hidden>
     <div class="sec">
-      <h2>停用条码<span class="sub">印出来贴在收银台，扫一下立刻关掉映射</span></h2>
+      <h2><span data-i18n="killTitle"></span><span class="sub" data-i18n="killSub"></span></h2>
       <div class="row">
-        <label class="fld">条码内容
+        <label class="fld"><span data-i18n="killLbl"></span>
           <input type="text" id="sKill" style="max-width:280px">
         </label>
-        <button class="btn" id="bKill">保存</button>
+        <button class="btn" id="bKill" data-i18n="btnSave2"></button>
       </div>
-      <div class="muted" style="margin-top:8px">
-        扫它＝把上面的总开关拨到「关」，扫码枪立刻恢复原样。关掉后回这个界面重新打开即可。
-      </div>
+      <div class="muted" style="margin-top:8px" data-i18n="killHint"></div>
     </div>
 
     <div class="sec">
-      <h2>输出速度<span class="sub">收银软件偶尔少字符时才调</span></h2>
+      <h2><span data-i18n="speedTitle"></span><span class="sub" data-i18n="speedSub"></span></h2>
       <div class="row">
-        <label class="fld">每个字符间隔（秒）
+        <label class="fld"><span data-i18n="speedLbl"></span>
           <select id="sDelay">
-            <option value="0">0　最快（可能丢字符）</option>
-            <option value="0.002">0.002　默认</option>
-            <option value="0.006">0.006　保守</option>
-            <option value="0.015">0.015　最稳（偏慢）</option>
+            <option value="0" data-i18n="opt0"></option>
+            <option value="0.002" data-i18n="opt2"></option>
+            <option value="0.006" data-i18n="opt6"></option>
+            <option value="0.015" data-i18n="opt15"></option>
           </select>
         </label>
-        <button class="btn" id="bDelay">保存</button>
+        <button class="btn" id="bDelay" data-i18n="btnSave2"></button>
       </div>
-      <div class="muted" style="margin-top:8px">
-        丢字符比慢更危险——缺一位就成了别的商品。宁可调大。
-      </div>
+      <div class="muted" style="margin-top:8px" data-i18n="speedHint"></div>
     </div>
 
     <div class="sec">
-      <h2>出问题怎么办</h2>
+      <h2 data-i18n="helpTitle"></h2>
       <div class="note-box">
-        <b>收银台扫不出东西了</b>
-        先把上面的总开关拨到「关」，扫码枪立刻恢复原样，先让生意跑起来。<br>
-        界面也打不开时，在终端执行：<code>sudo systemctl stop barcode-mapper</code>
+        <b data-i18n="helpHead"></b>
+        <span data-i18n="helpBody1"></span><br>
+        <span data-i18n="helpBody2"></span> <code>sudo systemctl stop barcode-mapper</code>
       </div>
       <div class="muted" id="verInfo"></div>
     </div>
   </section>
 
-  <div class="muted" style="text-align:center;padding:22px 0 8px">
-    改动即时生效 · 数据存放在 /var/lib/barcode-mapper/
-  </div>
+  <div class="muted" style="text-align:center;padding:22px 0 8px" data-i18n="footer"></div>
 </div>
 
 <div class="diag" id="diag" hidden><div>
   <h3 id="dTitle"></h3>
   <div id="dBody"></div>
   <div class="ftr">
-    <button class="btn" id="dNo">取消</button>
-    <button class="btn pri" id="dYes">确定</button>
+    <button class="btn" id="dNo" data-i18n="btnCancel"></button>
+    <button class="btn pri" id="dYes"></button>
   </div>
 </div></div>
 
@@ -341,22 +350,259 @@ code{background:#eef1f4;padding:1px 6px;border-radius:4px;font-size:13.5px}
 
 <script>
 const TOKEN = "__TOKEN__";
-let ST = {config:{}, mappings:[], status:{}, recent:[], devices:[], alive:false};
-let editing = null;       // 正在编辑的原条码
-let lastSig = "";         // 映射表签名, 变了才重绘
-let selected = new Set();
+
+/* ==================== 文案 / strings ==================== */
+const I18N = {
+zh: {
+  _title:"条码映射管理", _html:"zh-CN",
+  swOn:"开", swOff:"关",
+  mTitleOn:"映射已开启", mTitleOff:"映射已关闭",
+  mStatOn:"扫码枪扫到表里的条码会自动换成新条码",
+  mStatOff:"扫码枪完全直通，和没装这个程序一样",
+  pillDead:"后台未运行", pillRun:"运行中", pillIdle:"待命中", pillLost:"界面失联",
+  devGrab:"已接管 {0}/{1} 把扫码枪", devConn:"已连接 {0} 把扫码枪", devNone:"还没选扫码枪",
+  pausedHead:"有设备被自动放开了",
+  verVer:"版本 {0}", verStart:" · 后台启动于 {0}", verErr:" · 上次错误：{0}",
+
+  tabMap:"映射表", tabDev:"扫码枪", tabImp:"批量导入", tabSet:"设置",
+
+  addTitle:"新增 / 修改", addSub:"填好点保存，3 秒内自动生效",
+  lblSrc:"原条码（商品上印的）", lblDst:"新条码（收银系统认的）", lblNote:"备注（可不填）",
+  phNote:"哪个商品", btnSave:"保存", btnSaveEdit:"保存修改", btnCancel:"取消",
+  recentHint:"最近扫过的条码（点一下填进上面）：", chipMapped:"已有映射",
+  allTitle:"全部映射", phSearch:"搜索条码或备注…",
+  btnDel:"删除选中", btnDelN:"删除选中 {0} 条", btnExport:"导出备份",
+  thSrc:"原条码", thDst:"新条码", thNote:"备注", btnEdit:"修改",
+  cntAll:"共 {0} 条", cntFilter:"筛出 {0} / 共 {1} 条",
+  emptyNone:"还没有任何映射，在上面添加第一条", emptyNoMatch:"没有符合搜索的记录",
+
+  devTitle:"选择要接管的扫码枪", devSub:"勾上就生效，不用重启",
+  devNoteHead:"怎么认出哪个是扫码枪",
+  devNoteBody:"拿不准就先不勾，用扫码枪扫一下，到「映射表」页看「最近扫过的条码」——有记录就说明已经勾对了。键盘、触摸屏、支付设备已经自动锁住，勾不了。",
+  btnDevSave:"保存选择", devEmpty:"没读到输入设备",
+  whyBlock:"系统设备或已被保护，不能接管", whyRisky:"名字里带 keyboard，确认是扫码枪再勾",
+  devTaken:"　· 已接管",
+  riskyTitle:"确认这是扫码枪？",
+  riskyBody:"<p>这个设备名字里带 keyboard。如果它其实是收银台的键盘，勾上之后<b>键盘会被接管，打字会失灵</b>。</p><p class=\"muted\">万一勾错了：用鼠标回到这个界面，把顶上的总开关拨到「关」，键盘立刻恢复。程序也会在察觉到「像人在打字」时自动放开。</p>",
+  riskyYes:"确认是扫码枪",
+
+  impTitle:"从表格批量导入",
+  impFmtHead:"表格格式：第一列＝原条码，第二列＝新条码，第三列＝备注（可省略）",
+  impFmtBody:"第一行是不是标题都行，程序会自动跳过。",
+  impLi1a:"支持", impSep:"、",
+  impLi2:"Excel/WPS 存 CSV 时请选「CSV UTF-8」",
+  impLi3:"条码被存成 6.9E+12 这种的会自动跳过并提示，不会写坏表",
+  impNote:"导入前会先让你看清楚「新增多少条、改掉多少条」，确认了才写入；写入前自动备份一份旧表。",
+
+  killTitle:"停用条码", killSub:"印出来贴在收银台，扫一下立刻关掉映射",
+  killLbl:"条码内容", btnSave2:"保存",
+  killHint:"扫它＝把上面的总开关拨到「关」，扫码枪立刻恢复原样。关掉后回这个界面重新打开即可。",
+  speedTitle:"输出速度", speedSub:"收银软件偶尔少字符时才调",
+  speedLbl:"每个字符间隔（秒）",
+  opt0:"0　最快（可能丢字符）", opt2:"0.002　默认", opt6:"0.006　保守", opt15:"0.015　最稳（偏慢）",
+  speedHint:"丢字符比慢更危险——缺一位就成了别的商品。宁可调大。",
+  helpTitle:"出问题怎么办", helpHead:"收银台扫不出东西了",
+  helpBody1:"先把上面的总开关拨到「关」，扫码枪立刻恢复原样，先让生意跑起来。",
+  helpBody2:"界面也打不开时，在终端执行：",
+  footer:"改动即时生效 · 数据存放在 /var/lib/barcode-mapper/",
+
+  btnOk:"确定", btnGotIt:"知道了",
+  offTitle:"关闭条码映射？",
+  offBody:"<p>关掉之后扫码枪<b>完全直通</b>，扫出来就是商品原本的条码，收银系统会认不出那些需要替换的商品。</p><p class=\"muted\">随时可以再打开。</p>",
+  offYes:"关掉映射",
+  tOn:"映射已开启", tOff:"映射已关闭，扫码枪直通",
+  tAdded:"已添加：{0} → {1}", tEdited:"已修改",
+  delTitle:"删除 {0} 条映射？",
+  delBody:"<p>这些商品以后扫出来就是原本的条码了。</p><p class=\"muted\">删掉不能撤销，建议先点「导出备份」。</p>",
+  delYes:"删除", tDeleted:"已删除 {0} 条",
+  tExported:"已下载到「下载」文件夹", tExportFail:"导出失败",
+  tDevSaved:"已保存，接管 {0} 个设备", tDevNone:"已全部取消接管", tSaved:"已保存",
+  tTooBig:"文件太大",
+  statAdd:"新增", statUpd:"修改", statSame:"已存在不变",
+  updHead:"下面这些会被改掉原来的对应关系", updMore:"…还有 {0} 条",
+  warnHead:"有 {0} 行被跳过",
+  wSci:"第 {0} 行被表格软件改成了科学计数法（如 6.9E+12），已跳过",
+  wBad:"第 {0} 行含非法字符，已跳过：{1}",
+  impNothing:"没有需要导入的内容",
+  impConfirm:"确认导入 {0} 条？", impBackup:"<p class=\"muted\">写入前会自动备份当前映射表。</p>",
+  btnImport:"导入", tImported:"导入完成，现在共 {0} 条",
+
+  eNet:"连不上后台服务", eResp:"后台返回异常（{0}）", eGeneric:"出错了 {0}",
+  eUnauth:"未授权，请从菜单重新打开本程序",
+  eNeedBoth:"原条码和新条码都要填",
+  eSci:"条码被表格软件改成了科学计数法，请重新输入",
+  eBadChar:"条码只能是数字、字母和 - _ .",
+  eSame:"原条码和新条码一样，没有意义",
+  eNoneSel:"没有选中任何行", eReadFail:"文件读取失败",
+  eNoRows:"没有读到有效数据。请确认第一列是原条码、第二列是新条码。",
+  eNothing:"没有可导入的数据", eTooBig:"文件太大", eBadJson:"请求格式错误",
+  eDevBlocked:"这个设备不能接管：{0}", eDevShort:"设备名太短，可能误抓其它设备：{0}",
+  eNan:"{0} 不是数字", eKillBad:"停用条码含非法字符",
+  eNoOpenpyxl:"这台机器没装 Excel 支持库（python3-openpyxl）。请在 Excel/WPS 里另存为 CSV 再导入。",
+  eBadEncoding:"文件编码无法识别", eServer:"后台出错了",
+  dGrabFail:"「{0}」独占失败，可能被别的程序占着。",
+  dHuman:"「{0}」输入节奏像人在打字（不像扫码枪），已自动放开。如果确实是扫码枪，到「扫码枪」页重新勾选一次即可。",
+  dStopped:"守护进程已退出。",
+},
+en: {
+  _title:"Barcode Mapper", _html:"en",
+  swOn:"ON", swOff:"OFF",
+  mTitleOn:"Mapping is on", mTitleOff:"Mapping is off",
+  mStatOn:"Scanned codes listed in the table are replaced automatically",
+  mStatOff:"Scanners pass through completely, as if this tool were not installed",
+  pillDead:"Daemon not running", pillRun:"Running", pillIdle:"Standby", pillLost:"Disconnected",
+  devGrab:"{0}/{1} scanners taken over", devConn:"{0} scanners connected",
+  devNone:"No scanner selected yet",
+  pausedHead:"A device was released automatically",
+  verVer:"Version {0}", verStart:" · daemon started {0}", verErr:" · last error: {0}",
+
+  tabMap:"Mappings", tabDev:"Scanners", tabImp:"Bulk import", tabSet:"Settings",
+
+  addTitle:"Add / edit", addSub:"Saved changes take effect within 3 seconds",
+  lblSrc:"Original code (printed on the item)", lblDst:"Replacement code (known to your system)",
+  lblNote:"Note (optional)",
+  phNote:"which product", btnSave:"Save", btnSaveEdit:"Save changes", btnCancel:"Cancel",
+  recentHint:"Recently scanned codes — click one to fill the form:", chipMapped:"mapped",
+  allTitle:"All mappings", phSearch:"Search code or note…",
+  btnDel:"Delete selected", btnDelN:"Delete {0} selected", btnExport:"Export backup",
+  thSrc:"Original", thDst:"Replacement", thNote:"Note", btnEdit:"Edit",
+  cntAll:"{0} total", cntFilter:"{0} of {1} shown",
+  emptyNone:"No mappings yet — add the first one above", emptyNoMatch:"Nothing matches that search",
+
+  devTitle:"Choose which scanners to take over", devSub:"Takes effect on save, no restart",
+  devNoteHead:"How to tell which one is the scanner",
+  devNoteBody:"If you are unsure, leave it unticked, scan something, and check \"recently scanned codes\" on the Mappings tab — if the code shows up, you picked the right device. Keyboards, touchscreens and payment dongles are locked out and cannot be selected.",
+  btnDevSave:"Save selection", devEmpty:"No input devices found",
+  whyBlock:"System or protected device — cannot be taken over",
+  whyRisky:"Name contains \"keyboard\" — make sure this is a scanner",
+  devTaken:"　· taken over",
+  riskyTitle:"Is this really a scanner?",
+  riskyBody:"<p>This device has \"keyboard\" in its name. If it is actually your keyboard, ticking it means <b>the keyboard gets taken over and typing stops working</b>.</p><p class=\"muted\">If you get it wrong: come back to this page with the mouse and flip the master switch off — the keyboard recovers immediately. The daemon also releases any device that types at human speed.</p>",
+  riskyYes:"Yes, it is a scanner",
+
+  impTitle:"Bulk import from a spreadsheet",
+  impFmtHead:"Format: column 1 = original code, column 2 = replacement, column 3 = note (optional)",
+  impFmtBody:"A header row is fine — it is detected and skipped.",
+  impLi1a:"Supports", impSep:", ",
+  impLi2:"When saving from Excel / WPS, choose \"CSV UTF-8\"",
+  impLi3:"Codes mangled into 6.9E+12 are skipped with a warning, never written",
+  impNote:"You get a preview of how many rows are added and changed before anything is written, and the current table is backed up automatically.",
+
+  killTitle:"Kill barcode", killSub:"Print it, keep it at the counter — scanning it turns mapping off",
+  killLbl:"Barcode content", btnSave2:"Save",
+  killHint:"Scanning it flips the master switch above to off and the scanners revert to normal. Turn it back on from this page.",
+  speedTitle:"Output speed", speedSub:"Only adjust if characters get dropped",
+  speedLbl:"Delay per character (seconds)",
+  opt0:"0 — fastest (may drop characters)", opt2:"0.002 — default",
+  opt6:"0.006 — conservative", opt15:"0.015 — safest (slower)",
+  speedHint:"A dropped character is worse than being slow — one missing digit becomes a different product. Raise it rather than risk that.",
+  helpTitle:"If something goes wrong", helpHead:"Scanning stopped working at the counter",
+  helpBody1:"Flip the master switch above to off — the scanners revert to normal immediately. Get the queue moving first.",
+  helpBody2:"If this page will not open either, run in a terminal:",
+  footer:"Changes apply immediately · data lives in /var/lib/barcode-mapper/",
+
+  btnOk:"OK", btnGotIt:"Got it",
+  offTitle:"Turn barcode mapping off?",
+  offBody:"<p>The scanners will <b>pass through completely</b> — you get whatever is printed on the item, and your system will not recognise the products that need replacing.</p><p class=\"muted\">You can turn it back on at any time.</p>",
+  offYes:"Turn it off",
+  tOn:"Mapping is on", tOff:"Mapping off — scanners pass through",
+  tAdded:"Added: {0} → {1}", tEdited:"Saved",
+  delTitle:"Delete {0} mappings?",
+  delBody:"<p>Those items will scan as their original codes from now on.</p><p class=\"muted\">This cannot be undone — consider exporting a backup first.</p>",
+  delYes:"Delete", tDeleted:"Deleted {0}",
+  tExported:"Saved to your Downloads folder", tExportFail:"Export failed",
+  tDevSaved:"Saved — {0} devices taken over", tDevNone:"All devices released", tSaved:"Saved",
+  tTooBig:"File too large",
+  statAdd:"added", statUpd:"changed", statSame:"unchanged",
+  updHead:"These existing mappings will be overwritten", updMore:"…and {0} more",
+  warnHead:"{0} rows skipped",
+  wSci:"Row {0}: mangled into scientific notation (e.g. 6.9E+12) by a spreadsheet — skipped",
+  wBad:"Row {0}: contains invalid characters — skipped: {1}",
+  impNothing:"Nothing to import",
+  impConfirm:"Import {0} rows?",
+  impBackup:"<p class=\"muted\">The current table is backed up before writing.</p>",
+  btnImport:"Import", tImported:"Imported — {0} mappings now",
+
+  eNet:"Cannot reach the local service", eResp:"Bad response from the service ({0})",
+  eGeneric:"Something went wrong ({0})",
+  eUnauth:"Not authorised — please reopen this program from the menu",
+  eNeedBoth:"Both the original and the replacement code are required",
+  eSci:"That code was mangled into scientific notation — please retype it",
+  eBadChar:"Codes may contain only letters, digits and - _ .",
+  eSame:"Original and replacement are identical — that does nothing",
+  eNoneSel:"No rows selected", eReadFail:"Could not read the file",
+  eNoRows:"No usable rows found. Check that column 1 is the original code and column 2 the replacement.",
+  eNothing:"Nothing to import", eTooBig:"File too large", eBadJson:"Malformed request",
+  eDevBlocked:"This device cannot be taken over: {0}",
+  eDevShort:"Device name too short — it could match other devices: {0}",
+  eNan:"{0} is not a number", eKillBad:"The kill barcode contains invalid characters",
+  eNoOpenpyxl:"Excel support (python3-openpyxl) is not installed on this machine. Save the file as CSV and import that instead.",
+  eBadEncoding:"Could not determine the file encoding", eServer:"Server error",
+  dGrabFail:"Could not take exclusive control of \"{0}\" — another process may be holding it.",
+  dHuman:"\"{0}\" was released automatically: its typing speed looks human, not like a scanner. If it really is a scanner, tick it again on the Scanners tab.",
+  dStopped:"The daemon has stopped.",
+}
+};
+
+let LANG = "zh";
+try {
+  const saved = localStorage.getItem("bcm-lang");
+  if (saved === "zh" || saved === "en") LANG = saved;
+  else LANG = /^zh\b/i.test(navigator.language || "") ? "zh" : "en";
+} catch (e) {
+  LANG = /^zh\b/i.test(navigator.language || "") ? "zh" : "en";
+}
+
+function t(key) {
+  let s = (I18N[LANG] && I18N[LANG][key]) || (I18N.zh[key]) || key;
+  for (let i = 1; i < arguments.length; i++)
+    s = s.split("{" + (i - 1) + "}").join(arguments[i]);
+  return s;
+}
+
+/* 后端错误码 -> 文案 */
+function errText(code, fallback) {
+  if (!code) return fallback || t("eServer");
+  const [c, arg] = String(code).split("|");
+  const map = {
+    unauth:"eUnauth", need_both:"eNeedBoth", sci:"eSci", bad_char:"eBadChar",
+    same:"eSame", none_sel:"eNoneSel", read_fail:"eReadFail", no_rows:"eNoRows",
+    nothing:"eNothing", too_big:"eTooBig", bad_json:"eBadJson",
+    dev_blocked:"eDevBlocked", dev_short:"eDevShort", nan:"eNan",
+    kill_bad:"eKillBad", no_openpyxl:"eNoOpenpyxl", bad_encoding:"eBadEncoding",
+    server:"eServer",
+  };
+  return map[c] ? t(map[c], arg || "") : (fallback || t("eServer"));
+}
+
+/* 守护进程错误码 -> 文案 */
+function daemonErr(st) {
+  const c = st.last_error_code, d = st.last_error_dev || "";
+  if (c === "grab_failed") return t("dGrabFail", d);
+  if (c === "human_typing") return t("dHuman", d);
+  if (c === "stopped") return t("dStopped");
+  return st.last_error || "";
+}
+
+/* ==================== 工具 ==================== */
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,
   c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+let ST = {config:{}, mappings:[], status:{}, recent:[], devices:[], alive:false};
+let editing = null;
+let lastSig = "";
+let selected = new Set();
+let busy = false;
+
 function toast(msg, bad) {
-  const t = $("#toast");
-  t.textContent = msg;
-  t.className = "show" + (bad ? " bad" : "");
-  clearTimeout(t._h);
-  t._h = setTimeout(() => t.className = "", bad ? 4200 : 2200);
+  const el = $("#toast");
+  el.textContent = msg;
+  el.className = "show" + (bad ? " bad" : "");
+  clearTimeout(el._h);
+  el._h = setTimeout(() => el.className = "", bad ? 4200 : 2200);
 }
 
 async function api(path, body) {
@@ -367,9 +613,10 @@ async function api(path, body) {
     opt.body = JSON.stringify(body);
   }
   let r, j;
-  try { r = await fetch(path, opt); } catch (e) { throw new Error("连不上后台服务"); }
-  try { j = await r.json(); } catch (e) { throw new Error("后台返回异常 (" + r.status + ")"); }
-  if (!r.ok || j.ok === false) throw new Error(j.error || ("出错了 " + r.status));
+  try { r = await fetch(path, opt); } catch (e) { throw new Error(t("eNet")); }
+  try { j = await r.json(); } catch (e) { throw new Error(t("eResp", r.status)); }
+  if (!r.ok || j.ok === false)
+    throw new Error(errText(j.code, j.error || t("eGeneric", r.status)));
   return j;
 }
 
@@ -377,7 +624,7 @@ function confirmBox(title, html, yesLabel) {
   return new Promise(res => {
     $("#dTitle").textContent = title;
     $("#dBody").innerHTML = html;
-    $("#dYes").textContent = yesLabel || "确定";
+    $("#dYes").textContent = yesLabel || t("btnOk");
     $("#diag").hidden = false;
     const done = v => { $("#diag").hidden = true; res(v); };
     $("#dYes").onclick = () => done(true);
@@ -385,27 +632,52 @@ function confirmBox(title, html, yesLabel) {
   });
 }
 
-/* ---------------- 渲染 ---------------- */
+/* ==================== 语言 ==================== */
+
+function applyLang() {
+  document.documentElement.lang = t("_html");
+  document.title = t("_title");
+  $$("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  $$("[data-i18n-ph]").forEach(el => el.placeholder = t(el.dataset.i18nPh));
+  $$(".lang button").forEach(b => b.classList.toggle("sel", b.dataset.lang === LANG));
+  $("#bSave").textContent = editing ? t("btnSaveEdit") : t("btnSave");
+  updateDelBtn();
+  renderMaster(); renderTable(); renderRecent();
+  if (!$("#p-dev").hidden) renderDevices();
+  if (!$("#p-set").hidden) fillSettings();
+}
+
+$$(".lang button").forEach(b => b.onclick = () => {
+  LANG = b.dataset.lang;
+  try { localStorage.setItem("bcm-lang", LANG); } catch (e) {}
+  applyLang();
+});
+
+/* ==================== 渲染 ==================== */
+
+function updateDelBtn() {
+  $("#bDel").disabled = !selected.size;
+  $("#bDel").textContent = selected.size ? t("btnDelN", selected.size) : t("btnDel");
+}
 
 function renderMaster() {
   const on = !!ST.config.enabled, alive = ST.alive;
   $("#sw").className = "switch" + (on ? " on" : "");
   $("#master").className = "master" + (on ? " on" : "");
-  $("#mTitle").textContent = on ? "映射已开启" : "映射已关闭";
-  $("#mStat").textContent = on
-    ? "扫码枪扫到表里的条码会自动换成新条码"
-    : "扫码枪完全直通，和没装这个程序一样";
+  $("#mTitle").textContent = on ? t("mTitleOn") : t("mTitleOff");
+  $("#mStat").textContent = on ? t("mStatOn") : t("mStatOff");
 
   const p = $("#svcPill");
-  if (!alive) { p.className = "pill bad"; p.textContent = "后台未运行"; }
-  else if (on) { p.className = "pill ok"; p.textContent = "运行中"; }
-  else { p.className = "pill warn"; p.textContent = "待命中"; }
+  if (!alive) { p.className = "pill bad"; p.textContent = t("pillDead"); }
+  else if (on) { p.className = "pill ok"; p.textContent = t("pillRun"); }
+  else { p.className = "pill warn"; p.textContent = t("pillIdle"); }
 
-  const gr = (ST.status.devices || []).filter(d => d.grabbed).length;
-  const tot = (ST.status.devices || []).length;
+  const devs = ST.status.devices || [];
+  const gr = devs.filter(d => d.grabbed).length;
   $("#devStat").textContent = !alive ? "—"
-    : (tot ? (on ? "已接管 " + gr + "/" + tot + " 把扫码枪" : "已连接 " + tot + " 把扫码枪")
-           : "还没选扫码枪");
+    : (devs.length ? (on ? t("devGrab", gr, devs.length) : t("devConn", devs.length))
+                   : t("devNone"));
+
   const paused = ST.status.paused || [];
   let warnEl = $("#pausedWarn");
   if (paused.length) {
@@ -416,12 +688,13 @@ function renderMaster() {
       warnEl.style.margin = "14px 0 0";
       $("#master").insertAdjacentElement("afterend", warnEl);
     }
-    warnEl.innerHTML = "<b>有设备被自动放开了</b>" + esc(ST.status.last_error || "");
+    warnEl.innerHTML = "<b>" + esc(t("pausedHead")) + "</b>" + esc(daemonErr(ST.status));
   } else if (warnEl) { warnEl.remove(); }
 
-  $("#verInfo").textContent = "版本 " + (ST.status.version || "?")
-    + (ST.status.started_at ? " · 后台启动于 " + ST.status.started_at : "")
-    + (ST.status.last_error ? " · 上次错误：" + ST.status.last_error : "");
+  const de = daemonErr(ST.status);
+  $("#verInfo").textContent = t("verVer", ST.status.version || "?")
+    + (ST.status.started_at ? t("verStart", ST.status.started_at) : "")
+    + (de ? t("verErr", de) : "");
 }
 
 function renderTable() {
@@ -429,12 +702,11 @@ function renderTable() {
   const rows = ST.mappings.filter(r => !q ||
     r.src.toLowerCase().includes(q) || r.dst.toLowerCase().includes(q) ||
     (r.note || "").toLowerCase().includes(q));
-  $("#cnt").textContent = q ? ("筛出 " + rows.length + " / 共 " + ST.mappings.length + " 条")
-                            : ("共 " + ST.mappings.length + " 条");
+  $("#cnt").textContent = q ? t("cntFilter", rows.length, ST.mappings.length)
+                            : t("cntAll", ST.mappings.length);
   if (!rows.length) {
     $("#tb").innerHTML = '<tr><td colspan="5" class="empty">'
-      + (ST.mappings.length ? "没有符合搜索的记录" : "还没有任何映射，在上面添加第一条")
-      + '</td></tr>';
+      + esc(ST.mappings.length ? t("emptyNoMatch") : t("emptyNone")) + '</td></tr>';
   } else {
     $("#tb").innerHTML = rows.map(r => `<tr>
       <td><input type="checkbox" class="rk" data-s="${esc(r.src)}"
@@ -442,13 +714,12 @@ function renderTable() {
       <td class="code">${esc(r.src)}</td>
       <td class="code"><span class="arrow">→</span>${esc(r.dst)}</td>
       <td class="note">${esc(r.note || "")}</td>
-      <td class="act"><button class="btn mini" data-e="${esc(r.src)}">修改</button></td>
+      <td class="act"><button class="btn mini" data-e="${esc(r.src)}">${esc(t("btnEdit"))}</button></td>
     </tr>`).join("");
   }
   $$("#tb .rk").forEach(c => c.onchange = () => {
     c.checked ? selected.add(c.dataset.s) : selected.delete(c.dataset.s);
-    $("#bDel").disabled = !selected.size;
-    $("#bDel").textContent = selected.size ? "删除选中 " + selected.size + " 条" : "删除选中";
+    updateDelBtn();
   });
   $$("#tb [data-e]").forEach(b => b.onclick = () => startEdit(b.dataset.e));
 }
@@ -460,7 +731,7 @@ function renderRecent() {
   $("#recent").innerHTML = list.map(r => {
     const done = seen.has(r.code);
     return `<button class="chip" data-c="${esc(r.code)}">${esc(r.code)}`
-      + `<small>${done ? "已有映射" : esc((r.ts || "").slice(11, 16))}</small></button>`;
+      + `<small>${done ? esc(t("chipMapped")) : esc((r.ts || "").slice(11, 16))}</small></button>`;
   }).join("");
   $$("#recent .chip").forEach(b => b.onclick = () => {
     $("#fSrc").value = b.dataset.c;
@@ -474,33 +745,34 @@ function renderDevices() {
   const isSel = n => picked.some(p => n.toLowerCase().includes(p.toLowerCase()));
   const live = {};
   (ST.status.devices || []).forEach(d => live[d.name] = d);
-  $("#devs").innerHTML = ST.devices.map((d, i) => {
+  $("#devs").innerHTML = ST.devices.map(d => {
     const sel = !d.blocked && isSel(d.name);
-    const why = d.blocked ? "系统设备或已被保护，不能接管"
-              : (d.risky ? "名字里带 keyboard，确认是扫码枪再勾" : "");
+    const why = d.blocked ? t("whyBlock") : (d.risky ? t("whyRisky") : "");
     return `<label class="dev ${sel ? "sel" : ""} ${d.blocked ? "block" : ""}">
       <input type="checkbox" data-n="${esc(d.name)}" ${sel ? "checked" : ""}
              ${d.blocked ? "disabled" : ""}>
       <div>
         <div class="nm">${esc(d.name)}</div>
-        <div class="meta">${esc(d.path)}${live[d.name] && live[d.name].grabbed ? "　· 已接管" : ""}</div>
+        <div class="meta">${esc(d.path)}${live[d.name] && live[d.name].grabbed ? esc(t("devTaken")) : ""}</div>
         ${why ? `<div class="why">${esc(why)}</div>` : ""}
       </div></label>`;
-  }).join("") || '<div class="empty">没读到输入设备</div>';
+  }).join("") || '<div class="empty">' + esc(t("devEmpty")) + '</div>';
 
   $$("#devs input[type=checkbox]").forEach(c => c.onchange = async () => {
     if (!c.checked) return;
     const d = ST.devices.find(x => x.name === c.dataset.n);
     if (!d || !d.risky) return;
-    const ok = await confirmBox("确认这是扫码枪？",
-      `<p><b>${esc(d.name)}</b></p>`
-      + "<p>这个设备名字里带 keyboard。如果它其实是收银台的键盘，勾上之后"
-      + "<b>键盘会被接管，打字会失灵</b>。</p>"
-      + '<p class="muted">万一勾错了：用鼠标回到这个界面，把顶上的总开关拨到「关」，'
-      + "键盘立刻恢复。程序也会在察觉到「像人在打字」时自动放开。</p>",
-      "确认是扫码枪");
+    const ok = await confirmBox(t("riskyTitle"),
+      `<p><b>${esc(d.name)}</b></p>` + t("riskyBody"), t("riskyYes"));
     if (!ok) { c.checked = false; c.closest(".dev").classList.remove("sel"); }
   });
+}
+
+function fillSettings() {
+  $("#sKill").value = ST.config.kill_barcode || "";
+  const d = parseFloat(ST.config.key_delay);
+  const opt = [...$("#sDelay").options].find(o => parseFloat(o.value) === d);
+  $("#sDelay").value = opt ? opt.value : "0.002";
 }
 
 function startEdit(src) {
@@ -508,7 +780,7 @@ function startEdit(src) {
   if (!r) return;
   editing = src;
   $("#fSrc").value = r.src; $("#fDst").value = r.dst; $("#fNote").value = r.note || "";
-  $("#bSave").textContent = "保存修改";
+  $("#bSave").textContent = t("btnSaveEdit");
   $("#bClear").hidden = false;
   $("#fDst").focus();
   window.scrollTo({top:0, behavior:"smooth"});
@@ -517,58 +789,51 @@ function startEdit(src) {
 function clearForm() {
   editing = null;
   $("#fSrc").value = $("#fDst").value = $("#fNote").value = "";
-  $("#bSave").textContent = "保存";
+  $("#bSave").textContent = t("btnSave");
   $("#bClear").hidden = true;
 }
 
-/* ---------------- 刷新 ---------------- */
+/* ==================== 刷新 ==================== */
 
-let busy = false;
 async function refresh() {
   if (busy) return;
   try {
-    const j = await api("/api/state");
-    ST = j;
+    ST = await api("/api/state");
     renderMaster();
     renderRecent();
     const sig = JSON.stringify(ST.mappings);
-    if (sig !== lastSig) { lastSig = sig; selected.clear(); $("#chkAll").checked = false;
-                           $("#bDel").disabled = true; $("#bDel").textContent = "删除选中";
-                           renderTable(); }
+    if (sig !== lastSig) {
+      lastSig = sig; selected.clear(); $("#chkAll").checked = false;
+      updateDelBtn(); renderTable();
+    }
     if (!$("#p-dev").hidden) renderDevices();
     $("#xlsxYes").hidden = !ST.has_xlsx;
   } catch (e) {
     $("#svcPill").className = "pill bad";
-    $("#svcPill").textContent = "界面失联";
+    $("#svcPill").textContent = t("pillLost");
     $("#mStat").textContent = e.message;
   }
 }
 
-/* ---------------- 事件 ---------------- */
+/* ==================== 事件 ==================== */
 
 $("#sw").onclick = async () => {
   const next = !ST.config.enabled;
-  if (!next) {
-    const ok = await confirmBox("关闭条码映射？",
-      "<p>关掉之后扫码枪<b>完全直通</b>，扫出来就是商品原本的条码，"
-      + "收银系统会认不出那些需要替换的商品。</p>"
-      + '<p class="muted">随时可以再打开。</p>', "关掉映射");
-    if (!ok) return;
-  }
+  if (!next && !await confirmBox(t("offTitle"), t("offBody"), t("offYes"))) return;
   busy = true;
   try { await api("/api/toggle", {enabled: next}); ST.config.enabled = next;
-        renderMaster(); toast(next ? "映射已开启" : "映射已关闭，扫码枪直通"); }
+        renderMaster(); toast(next ? t("tOn") : t("tOff")); }
   catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
 };
 
 $("#bSave").onclick = async () => {
   const src = $("#fSrc").value.trim(), dst = $("#fDst").value.trim();
-  if (!src || !dst) return toast("原条码和新条码都要填", true);
+  if (!src || !dst) return toast(t("eNeedBoth"), true);
   busy = true;
   try {
     await api("/api/mapping/save", {src, dst, note:$("#fNote").value.trim(), old_src:editing});
-    toast(editing ? "已修改" : "已添加：" + src + " → " + dst);
+    toast(editing ? t("tEdited") : t("tAdded", src, dst));
     clearForm(); lastSig = "";
   } catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
@@ -582,59 +847,52 @@ $("#q").oninput = renderTable;
 $("#chkAll").onchange = e => {
   selected.clear();
   if (e.target.checked) $$("#tb .rk").forEach(c => selected.add(c.dataset.s));
-  renderTable();
-  $("#bDel").disabled = !selected.size;
-  $("#bDel").textContent = selected.size ? "删除选中 " + selected.size + " 条" : "删除选中";
+  renderTable(); updateDelBtn();
 };
 
 $("#bDel").onclick = async () => {
   const n = selected.size;
   if (!n) return;
-  const ok = await confirmBox("删除 " + n + " 条映射？",
-    '<p>这些商品以后扫出来就是原本的条码了。</p><p class="muted">删掉不能撤销，'
-    + '建议先点「导出备份」。</p>', "删除");
-  if (!ok) return;
+  if (!await confirmBox(t("delTitle", n), t("delBody"), t("delYes"))) return;
   busy = true;
   try { const j = await api("/api/mapping/delete", {srcs:[...selected]});
-        toast("已删除 " + j.removed + " 条"); selected.clear(); lastSig = ""; }
+        toast(t("tDeleted", j.removed)); selected.clear(); lastSig = ""; }
   catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
 };
 
-$("#bExport").onclick = () => {
-  (async () => {
-    try {
-      const r = await fetch("/api/export", {headers:{"X-Token":TOKEN}});
-      const blob = await r.blob();
-      const url = URL.createObjectURL(blob);
-      const l = document.createElement("a");
-      l.href = url;
-      l.download = "mapping-" + new Date().toISOString().slice(0,10) + ".csv";
-      l.click();
-      setTimeout(() => URL.revokeObjectURL(url), 3000);
-      toast("已下载到「下载」文件夹");
-    } catch (e) { toast("导出失败", true); }
-  })();
+$("#bExport").onclick = async () => {
+  try {
+    const r = await fetch("/api/export", {headers:{"X-Token":TOKEN}});
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const l = document.createElement("a");
+    l.href = url;
+    l.download = "mapping-" + new Date().toISOString().slice(0,10) + ".csv";
+    l.click();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+    toast(t("tExported"));
+  } catch (e) { toast(t("tExportFail"), true); }
 };
 
 $("#bDev").onclick = async () => {
   const names = $$("#devs input[type=checkbox]:checked").map(c => c.dataset.n);
   busy = true;
   try { await api("/api/devices", {devices:names});
-        toast(names.length ? "已保存，接管 " + names.length + " 个设备" : "已全部取消接管"); }
+        toast(names.length ? t("tDevSaved", names.length) : t("tDevNone")); }
   catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
 };
 
 $("#bKill").onclick = async () => {
   busy = true;
-  try { await api("/api/settings", {kill_barcode:$("#sKill").value.trim()}); toast("已保存"); }
+  try { await api("/api/settings", {kill_barcode:$("#sKill").value.trim()}); toast(t("tSaved")); }
   catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
 };
 $("#bDelay").onclick = async () => {
   busy = true;
-  try { await api("/api/settings", {key_delay:parseFloat($("#sDelay").value)}); toast("已保存"); }
+  try { await api("/api/settings", {key_delay:parseFloat($("#sDelay").value)}); toast(t("tSaved")); }
   catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
 };
@@ -642,10 +900,9 @@ $("#bDelay").onclick = async () => {
 $("#file").onchange = async ev => {
   const f = ev.target.files[0];
   if (!f) return;
-  if (f.size > 20 * 1024 * 1024) { toast("文件太大", true); ev.target.value = ""; return; }
-  const buf = await f.arrayBuffer();
+  if (f.size > 20 * 1024 * 1024) { toast(t("tTooBig"), true); ev.target.value = ""; return; }
+  const bytes = new Uint8Array(await f.arrayBuffer());
   let bin = "";
-  const bytes = new Uint8Array(buf);
   for (let i = 0; i < bytes.length; i += 8192)
     bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
   busy = true;
@@ -657,43 +914,44 @@ $("#file").onchange = async ev => {
 
   const all = pv.add.concat(pv.update);
   let html = `<div class="stat">
-      <div><b>${pv.add.length}</b>新增</div>
-      <div><b>${pv.update.length}</b>修改</div>
-      <div><b>${pv.same_count}</b>已存在不变</div></div>`;
+      <div><b>${pv.add.length}</b>${esc(t("statAdd"))}</div>
+      <div><b>${pv.update.length}</b>${esc(t("statUpd"))}</div>
+      <div><b>${pv.same_count}</b>${esc(t("statSame"))}</div></div>`;
   if (pv.update.length) {
-    html += '<div class="note-box"><b>下面这些会被改掉原来的对应关系</b>'
+    html += '<div class="note-box"><b>' + esc(t("updHead")) + '</b>'
       + pv.update.slice(0, 8).map(r =>
-          `<div class="muted">${esc(r.src)}：${esc(r.old_dst)} → <b>${esc(r.dst)}</b></div>`).join("")
-      + (pv.update.length > 8 ? `<div class="muted">…还有 ${pv.update.length - 8} 条</div>` : "")
+          `<div class="muted">${esc(r.src)}: ${esc(r.old_dst)} → <b>${esc(r.dst)}</b></div>`).join("")
+      + (pv.update.length > 8
+          ? `<div class="muted">${esc(t("updMore", pv.update.length - 8))}</div>` : "")
       + "</div>";
   }
   if (pv.warn && pv.warn.length) {
-    html += '<div class="note-box"><b>有 ' + pv.warn.length + ' 行被跳过</b>'
-      + pv.warn.slice(0, 6).map(w => `<div class="muted">${esc(w)}</div>`).join("") + "</div>";
+    html += '<div class="note-box"><b>' + esc(t("warnHead", pv.warn.length)) + '</b>'
+      + pv.warn.slice(0, 6).map(w => {
+          const s = (w && w.code === "sci") ? t("wSci", w.line)
+                  : (w && w.code === "bad_char") ? t("wBad", w.line, w.detail || "")
+                  : String(w && w.code ? w.code : w);
+          return `<div class="muted">${esc(s)}</div>`;
+        }).join("") + "</div>";
   }
-  if (!all.length) { await confirmBox("没有需要导入的内容", html, "知道了"); return; }
-  html += '<p class="muted">写入前会自动备份当前映射表。</p>';
-  const ok = await confirmBox("确认导入 " + all.length + " 条？", html, "导入");
-  if (!ok) return;
+  if (!all.length) { await confirmBox(t("impNothing"), html, t("btnGotIt")); return; }
+  html += t("impBackup");
+  if (!await confirmBox(t("impConfirm", all.length), html, t("btnImport"))) return;
   busy = true;
   try { const j = await api("/api/import/apply", {rows:all, mode:"merge"});
-        toast("导入完成，现在共 " + j.count + " 条"); lastSig = ""; }
+        toast(t("tImported", j.count)); lastSig = ""; }
   catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
 };
 
 $$(".tabs button").forEach(b => b.onclick = () => {
   $$(".tabs button").forEach(x => x.classList.toggle("sel", x === b));
-  ["map","dev","imp","set"].forEach(t => $("#p-" + t).hidden = (t !== b.dataset.t));
+  ["map","dev","imp","set"].forEach(x => $("#p-" + x).hidden = (x !== b.dataset.t));
   if (b.dataset.t === "dev") renderDevices();
-  if (b.dataset.t === "set") {
-    $("#sKill").value = ST.config.kill_barcode || "";
-    const d = String(ST.config.key_delay);
-    const opt = [...$("#sDelay").options].find(o => parseFloat(o.value) === parseFloat(d));
-    $("#sDelay").value = opt ? opt.value : "0.002";
-  }
+  if (b.dataset.t === "set") fillSettings();
 });
 
+applyLang();
 refresh();
 setInterval(refresh, 2500);
 </script>

@@ -50,21 +50,23 @@ for the cases where you cannot.
 
 | Mappings | Scanners |
 |---|---|
-| ![](docs/screenshots/01-mappings.png) | ![](docs/screenshots/02-scanners.png) |
+| ![](docs/screenshots/en/01-mappings.png) | ![](docs/screenshots/en/02-scanners.png) |
 
 | Bulk import | Settings |
 |---|---|
-| ![](docs/screenshots/03-import.png) | ![](docs/screenshots/04-settings.png) |
+| ![](docs/screenshots/en/03-import.png) | ![](docs/screenshots/en/04-settings.png) |
 
-> The interface is currently **Chinese only**. Translations welcome — all strings
-> live in a single file, [`src/web/index.html`](src/web/index.html).
+The interface is available in **English and Chinese**. It follows your browser's
+language on first open, and the 中文 / EN switch in the corner overrides that and is
+remembered. Adding another language means adding one block to the `I18N` object in
+[`src/web/index.html`](src/web/index.html) — no build step, no dependencies.
 
 ## Install
 
 Grab the `.deb` from [Releases](../../releases):
 
 ```bash
-sudo apt install ./barcode-mapper_2.0.0_all.deb
+sudo apt install ./barcode-mapper_2.1.0_all.deb
 ```
 
 Then open **条码映射管理** from the application menu, or run `barcode-mapper-gui`.

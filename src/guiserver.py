@@ -199,9 +199,7 @@ def parse_table(filename, data_bytes):
         try:
             import openpyxl
         except ImportError:
-            raise RuntimeError(
-                "这台机器没装 Excel 支持库(python3-openpyxl)。"
-                "请在 Excel/WPS 里另存为 CSV 再导入。")
+            raise RuntimeError("@no_openpyxl")
         wb = openpyxl.load_workbook(io.BytesIO(data_bytes), data_only=True)
         ws = wb[wb.sheetnames[0]]
         raw_rows = []
@@ -216,7 +214,7 @@ def parse_table(filename, data_bytes):
             except UnicodeDecodeError:
                 continue
         if text is None:
-            raise RuntimeError("文件编码无法识别")
+            raise RuntimeError("@bad_encoding")
         sample = text[:4096]
         delim = ","
         for d in [",", "\t", ";"]:
@@ -237,10 +235,11 @@ def parse_table(filename, data_bytes):
         if src in ("原条码", "原条形码") or dst in ("新条码", "新条形码"):
             continue
         if src == "!SCI!" or dst == "!SCI!":
-            warn.append("第 %d 行被表格软件改成了科学计数法(如 6.9E+12)，已跳过" % idx)
+            warn.append({"code": "sci", "line": idx})
             continue
         if not CODE_RE.match(src) or not CODE_RE.match(dst):
-            warn.append("第 %d 行含非法字符，已跳过：%s → %s" % (idx, src[:20], dst[:20]))
+            warn.append({"code": "bad_char", "line": idx,
+                         "detail": "%s / %s" % (src[:20], dst[:20])})
             continue
         rows.append({"src": src, "dst": dst, "note": note})
     return rows, warn
@@ -276,8 +275,8 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, obj, code=200):
         self._send(code, json.dumps(obj, ensure_ascii=False))
 
-    def _err(self, msg, code=400):
-        self._json({"ok": False, "error": msg}, code)
+    def _err(self, msg, code=400, ec=""):
+        self._json({"ok": False, "error": msg, "code": ec}, code)
 
     def _auth_ok(self):
         if self.headers.get("X-Token") == TOKEN:
@@ -302,7 +301,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path.startswith("/api/"):
             if not self._auth_ok():
-                return self._err("未授权，请从菜单重新打开本程序", 403)
+                return self._err("未授权，请从菜单重新打开本程序", 403, "unauth")
             return self._api_get(path)
 
         if path in ("/", "/index.html"):
@@ -367,28 +366,31 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(
                 200, "﻿" + buf.getvalue(), "text/csv; charset=utf-8",
                 {"Content-Disposition": 'attachment; filename="%s"' % fn})
-        return self._err("未知接口", 404)
+        return self._err("未知接口", 404, "no_route")
 
     # --- POST ---
 
     def do_POST(self):
         if not self._auth_ok() or not self._origin_ok():
-            return self._err("未授权，请从菜单重新打开本程序", 403)
+            return self._err("未授权，请从菜单重新打开本程序", 403, "unauth")
         length = int(self.headers.get("Content-Length") or 0)
         if length > 32 * 1024 * 1024:
-            return self._err("文件太大", 413)
+            return self._err("文件太大", 413, "too_big")
         raw = self.rfile.read(length) if length else b"{}"
         try:
             body = json.loads(raw.decode("utf-8"))
         except Exception:
-            return self._err("请求格式错误")
+            return self._err("请求格式错误", 400, "bad_json")
 
         path = urlparse(self.path).path
         try:
             with LOCK:
                 return self._api_post(path, body)
         except Exception as ex:
-            return self._err(str(ex), 500)
+            m = str(ex)
+            if m.startswith("@"):
+                return self._err(m, 400, m[1:])
+            return self._err(m, 500, "server")
 
     def _api_post(self, path, body):
         if path == "/api/toggle":
@@ -405,9 +407,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not n:
                     continue
                 if any(b in n.lower() for b in NEVER_GRAB):
-                    return self._err("这个设备不能接管：%s" % n)
+                    return self._err("这个设备不能接管：%s" % n, 400, "dev_blocked|" + n)
                 if len(n) < 3:
-                    return self._err("设备名太短，可能误抓其它设备：%s" % n)
+                    return self._err("设备名太短，可能误抓其它设备：%s" % n, 400, "dev_short|" + n)
                 clean.append(n)
             cfg = load_config()
             cfg["devices"] = clean
@@ -422,12 +424,12 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         v = float(body[k])
                     except (TypeError, ValueError):
-                        return self._err("%s 不是数字" % k)
+                        return self._err("%s 不是数字" % k, 400, "nan|" + k)
                     cfg[k] = max(lo, min(hi, v))
             if "kill_barcode" in body:
                 kb = str(body["kill_barcode"]).strip()
                 if kb and not CODE_RE.match(kb):
-                    return self._err("停用条码含非法字符")
+                    return self._err("停用条码含非法字符", 400, "kill_bad")
                 cfg["kill_barcode"] = kb
             save_config(cfg)
             return self._json({"ok": True, "config": cfg})
@@ -438,13 +440,13 @@ class Handler(BaseHTTPRequestHandler):
             note = str(body.get("note") or "").strip()[:80]
             old = str(body.get("old_src") or "").strip()
             if not src or not dst:
-                return self._err("原条码和新条码都要填")
+                return self._err("原条码和新条码都要填", 400, "need_both")
             if src == "!SCI!" or dst == "!SCI!":
-                return self._err("条码被表格软件改成了科学计数法，请重新输入")
+                return self._err("条码被表格软件改成了科学计数法，请重新输入", 400, "sci")
             if not CODE_RE.match(src) or not CODE_RE.match(dst):
-                return self._err("条码只能是数字、字母和 - _ .")
+                return self._err("条码只能是数字、字母和 - _ .", 400, "bad_char")
             if src == dst:
-                return self._err("原条码和新条码一样，没有意义")
+                return self._err("原条码和新条码一样，没有意义", 400, "same")
             rows = load_mapping()
             if old and old != src:
                 rows = [r for r in rows if r["src"] != old]
@@ -461,7 +463,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/mapping/delete":
             targets = set(str(s).strip() for s in (body.get("srcs") or []))
             if not targets:
-                return self._err("没有选中任何行")
+                return self._err("没有选中任何行", 400, "none_sel")
             rows = load_mapping()
             before = len(rows)
             rows = [r for r in rows if r["src"] not in targets]
@@ -474,12 +476,12 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 data = base64.b64decode(body.get("data") or "")
             except Exception:
-                return self._err("文件读取失败")
+                return self._err("文件读取失败", 400, "read_fail")
             rows, warn = parse_table(fn, data)
             if not rows:
                 return self._err("没有读到有效数据。"
-                                 "请确认第一列是原条码、第二列是新条码。"
-                                 + ("　" + warn[0] if warn else ""))
+                                 "请确认第一列是原条码、第二列是新条码。",
+                                 400, "no_rows")
             cur = {r["src"]: r for r in load_mapping()}
             add, upd, same, dupe = [], [], [], []
             seen = set()
@@ -514,7 +516,7 @@ class Handler(BaseHTTPRequestHandler):
                 clean.append({"src": src, "dst": dst,
                               "note": str(r.get("note") or "")[:80]})
             if not clean:
-                return self._err("没有可导入的数据")
+                return self._err("没有可导入的数据", 400, "nothing")
             backup = ""
             rows = load_mapping()
             if rows:
@@ -533,7 +535,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "count": len(merged),
                                "imported": len(clean), "backup": backup})
 
-        return self._err("未知接口", 404)
+        return self._err("未知接口", 404, "no_route")
 
 
 def save_path_backup(rows, path):

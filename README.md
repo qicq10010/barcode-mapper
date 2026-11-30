@@ -50,12 +50,15 @@ HID 键盘模式的扫码枪，本质上就是一个打字飞快的键盘。本�
 |---|---|
 | ![](docs/screenshots/03-import.png) | ![](docs/screenshots/04-settings.png) |
 
+界面支持**中文和英文**，首次打开按浏览器语言自动选择，右上角的 中文 / EN
+可以随时切换并记住选择。
+
 ## 安装
 
 从 [Releases](../../releases) 下载 `.deb`：
 
 ```bash
-sudo apt install ./barcode-mapper_2.0.0_all.deb
+sudo apt install ./barcode-mapper_2.1.0_all.deb
 ```
 
 然后在**应用程序菜单**里打开「条码映射管理」，或者终端执行 `barcode-mapper-gui`。

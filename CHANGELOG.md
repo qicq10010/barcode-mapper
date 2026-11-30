@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.1.0
+
+### 新增 / Added
+- 界面支持中英双语，首次打开按浏览器语言自动选择，右上角可随时切换并记住
+  Bilingual UI (English / Chinese) — follows the browser language on first open,
+  with a switch that is remembered
+- 守护进程和后端的提示信息改为错误码，由界面按当前语言渲染
+  Daemon and backend now emit error codes; the UI renders them in the chosen language
+
+### 变化 / Changed
+- 新增语言只需在 `src/web/index.html` 的 `I18N` 里加一段，无需构建步骤
+  Adding a language means one more block in `I18N` in `src/web/index.html`
+
 ## 2.0.0
 
 第一个公开版本。此前的 1.x 是一个未发布的单文件脚本。
