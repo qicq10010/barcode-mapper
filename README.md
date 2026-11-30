@@ -191,6 +191,11 @@ Keep it dependency-free where possible: the daemon needs only `evdev`, and the G
 Python standard library plus one HTML file, which is deliberate — this runs on
 machines nobody wants to debug.
 
+## Credits
+
+Built by Jabari ([@qicq10010](https://github.com/qicq10010)) together with
+[Claude](https://claude.ai) (Anthropic).
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

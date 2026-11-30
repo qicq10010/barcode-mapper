@@ -166,6 +166,10 @@ barcode-mapper-gui                       # 打开界面
 尽量不要引入新依赖：守护进程只用到 `evdev`，界面是 Python 标准库加一个 HTML 文件，
 这是有意为之——它跑在没人愿意半夜去调试的机器上。
 
+## 致谢
+
+由 Jabari（[@qicq10010](https://github.com/qicq10010)）与 [Claude](https://claude.ai)（Anthropic）协作完成。
+
 ## 许可
 
 MIT，见 [LICENSE](LICENSE)。
