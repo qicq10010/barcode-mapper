@@ -66,7 +66,7 @@ remembered. Adding another language means adding one block to the `I18N` object 
 Grab the `.deb` from [Releases](../../releases):
 
 ```bash
-sudo apt install ./barcode-mapper_2.1.0_all.deb
+sudo apt install ./barcode-mapper_2.2.0_all.deb
 ```
 
 Then open **条码映射管理** from the application menu, or run `barcode-mapper-gui`.
@@ -100,7 +100,9 @@ Changes take effect within three seconds.
 1. **Scanners tab** — tick the devices to take over. Hot-plug is supported, and
    matching is by device *name*, so `/dev/input/eventN` renumbering doesn't matter.
 2. **Mappings tab** — add pairs, or click one of the *recent scans* to fill the form
-   without typing thirteen digits by hand.
+   without typing thirteen digits by hand. Tick several rows and hit **Bulk edit** to
+   point them all at the same replacement code, or to set or clear their notes —
+   combine it with the search box to filter, select all and change them in one pass.
 3. **Bulk import tab** — load a CSV or Excel file. You get a diff preview
    (added / changed / unchanged) before anything is written, and the current table is
    backed up automatically.

@@ -530,7 +530,7 @@ class Daemon:
             "last_error": self.last_error,
             "last_error_code": self.last_error_code,
             "last_error_dev": self.last_error_dev,
-            "version": "2.1.0",
+            "version": "2.2.0",
         }
         try:
             atomic_write(STATUS_F, json.dumps(status, ensure_ascii=False, indent=2))

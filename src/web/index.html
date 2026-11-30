@@ -159,6 +159,9 @@ td.act{text-align:right}
 .note-box.info{background:#eaf1fd;border-left-color:var(--accent);color:#17365f}
 .note-box b{display:block;margin-bottom:3px}
 .note-box ul{margin:6px 0 0;padding-left:18px}
+#bkPrev{max-height:34vh;overflow:auto}
+#bkPrev b{display:inline}
+#bkPrev div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 #toast{
   position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(140%);
@@ -249,6 +252,7 @@ code{background:#eef1f4;padding:1px 6px;border-radius:4px;font-size:13.5px}
       <h2><span data-i18n="allTitle"></span> <span class="sub" id="cnt"></span></h2>
       <div class="row" style="margin-bottom:12px">
         <input type="text" id="q" data-i18n-ph="phSearch" style="flex:1 1 240px">
+        <button class="btn" id="bBulk" disabled></button>
         <button class="btn" id="bDel" disabled></button>
         <button class="btn" id="bExport" data-i18n="btnExport"></button>
       </div>
@@ -372,6 +376,16 @@ zh: {
   recentHint:"最近扫过的条码（点一下填进上面）：", chipMapped:"已有映射",
   allTitle:"全部映射", phSearch:"搜索条码或备注…",
   btnDel:"删除选中", btnDelN:"删除选中 {0} 条", btnExport:"导出备份",
+  btnBulk:"批量修改", btnBulkN:"批量修改 {0} 条",
+  bulkTitle:"批量修改 {0} 条映射",
+  bulkDstLbl:"新条码", bulkDstKeep:"（留空＝不改）",
+  bulkDstHint:"填了的话，选中的 {0} 条会全部指向这同一个新条码。",
+  bulkNoteLbl:"备注", bulkClearNote:"清空备注",
+  bulkPreview:"改完会变成这样：", bulkMore:"…还有 {0} 条",
+  bulkUnchanged:"（不变）", bulkApply:"确认修改",
+  tBulkDone:"已修改 {0} 条", tBulkNone:"没有变化，选中的行本来就是这样",
+  eNoChange:"新条码和备注都没填，没有要改的东西",
+  eBulkSame:"新条码和选中的某个原条码一样，那一行会变成自己映射自己",
   thSrc:"原条码", thDst:"新条码", thNote:"备注", btnEdit:"修改",
   cntAll:"共 {0} 条", cntFilter:"筛出 {0} / 共 {1} 条",
   emptyNone:"还没有任何映射，在上面添加第一条", emptyNoMatch:"没有符合搜索的记录",
@@ -465,6 +479,16 @@ en: {
   recentHint:"Recently scanned codes — click one to fill the form:", chipMapped:"mapped",
   allTitle:"All mappings", phSearch:"Search code or note…",
   btnDel:"Delete selected", btnDelN:"Delete {0} selected", btnExport:"Export backup",
+  btnBulk:"Bulk edit", btnBulkN:"Bulk edit {0}",
+  bulkTitle:"Bulk edit {0} mappings",
+  bulkDstLbl:"Replacement code", bulkDstKeep:" (leave empty to keep)",
+  bulkDstHint:"If filled, all {0} selected rows will point at this same code.",
+  bulkNoteLbl:"Note", bulkClearNote:"Clear the note",
+  bulkPreview:"Result:", bulkMore:"…and {0} more",
+  bulkUnchanged:"(unchanged)", bulkApply:"Apply",
+  tBulkDone:"Changed {0}", tBulkNone:"No changes — the selected rows already match",
+  eNoChange:"Nothing to change — fill in a code or a note",
+  eBulkSame:"That code matches one of the selected originals, which would make it map to itself",
   thSrc:"Original", thDst:"Replacement", thNote:"Note", btnEdit:"Edit",
   cntAll:"{0} total", cntFilter:"{0} of {1} shown",
   emptyNone:"No mappings yet — add the first one above", emptyNoMatch:"Nothing matches that search",
@@ -570,6 +594,7 @@ function errText(code, fallback) {
     nothing:"eNothing", too_big:"eTooBig", bad_json:"eBadJson",
     dev_blocked:"eDevBlocked", dev_short:"eDevShort", nan:"eNan",
     kill_bad:"eKillBad", no_openpyxl:"eNoOpenpyxl", bad_encoding:"eBadEncoding",
+    no_change:"eNoChange", bulk_same:"eBulkSame",
     server:"eServer",
   };
   return map[c] ? t(map[c], arg || "") : (fallback || t("eServer"));
@@ -656,8 +681,11 @@ $$(".lang button").forEach(b => b.onclick = () => {
 /* ==================== 渲染 ==================== */
 
 function updateDelBtn() {
-  $("#bDel").disabled = !selected.size;
-  $("#bDel").textContent = selected.size ? t("btnDelN", selected.size) : t("btnDel");
+  const n = selected.size;
+  $("#bDel").disabled = !n;
+  $("#bDel").textContent = n ? t("btnDelN", n) : t("btnDel");
+  $("#bBulk").disabled = !n;
+  $("#bBulk").textContent = n ? t("btnBulkN", n) : t("btnBulk");
 }
 
 function renderMaster() {
@@ -858,6 +886,80 @@ $("#bDel").onclick = async () => {
   try { const j = await api("/api/mapping/delete", {srcs:[...selected]});
         toast(t("tDeleted", j.removed)); selected.clear(); lastSig = ""; }
   catch (e) { toast(e.message, true); }
+  finally { busy = false; refresh(); }
+};
+
+$("#bBulk").onclick = async () => {
+  const srcs = [...selected];
+  if (!srcs.length) return;
+  const rows = srcs.map(s => ST.mappings.find(r => r.src === s)).filter(Boolean);
+
+  const html = `
+    <label class="fld" style="margin-bottom:4px">
+      <span>${esc(t("bulkDstLbl"))}<span class="muted" style="font-weight:400"
+        >${esc(t("bulkDstKeep"))}</span></span>
+      <input type="text" id="bkDst" autocomplete="off" placeholder="20000101">
+    </label>
+    <div class="muted" style="margin:-4px 0 16px">${esc(t("bulkDstHint", srcs.length))}</div>
+    <label class="fld" style="margin-bottom:4px">
+      <span>${esc(t("bulkNoteLbl"))}<span class="muted" style="font-weight:400"
+        >${esc(t("bulkDstKeep"))}</span></span>
+      <input type="text" id="bkNote" autocomplete="off">
+    </label>
+    <label class="muted" style="display:flex;align-items:center;gap:8px;margin:8px 0 16px">
+      <input type="checkbox" id="bkClear" style="width:18px;height:18px">
+      ${esc(t("bulkClearNote"))}
+    </label>
+    <div class="muted" style="margin-bottom:6px">${esc(t("bulkPreview"))}</div>
+    <div id="bkPrev" class="note-box info" style="margin-top:0"></div>`;
+
+  const draw = () => {
+    const d = ($("#bkDst").value || "").trim();
+    const nt = ($("#bkNote").value || "").trim();
+    const clr = $("#bkClear").checked;
+    $("#bkPrev").innerHTML = rows.slice(0, 8).map(r => {
+      const nd = d || r.dst;
+      const nn = clr ? "" : (nt || r.note || "");
+      const same = nd === r.dst && nn === (r.note || "");
+      return `<div class="muted">${esc(r.src)} → <b>${esc(nd)}</b>`
+        + (nn ? ' <span style="opacity:.7">· ' + esc(nn) + "</span>" : "")
+        + (same ? ' <span style="opacity:.6">' + esc(t("bulkUnchanged")) + "</span>" : "")
+        + "</div>";
+    }).join("") + (rows.length > 8
+        ? `<div class="muted">${esc(t("bulkMore", rows.length - 8))}</div>` : "");
+  };
+
+  $("#dTitle").textContent = t("bulkTitle", srcs.length);
+  $("#dBody").innerHTML = html;
+  $("#dYes").textContent = t("bulkApply");
+  $("#diag").hidden = false;
+  draw();
+  ["#bkDst", "#bkNote"].forEach(s => $(s).oninput = draw);
+  $("#bkClear").onchange = () => { if ($("#bkClear").checked) $("#bkNote").value = ""; draw(); };
+  $("#bkDst").focus();
+
+  const ok = await new Promise(res => {
+    const done = v => { $("#diag").hidden = true; res(v); };
+    $("#dYes").onclick = () => done(true);
+    $("#dNo").onclick = () => done(false);
+  });
+  if (!ok) return;
+
+  const payload = {srcs};
+  const d = ($("#bkDst").value || "").trim();
+  const nt = ($("#bkNote").value || "").trim();
+  if (d) payload.dst = d;
+  if ($("#bkClear").checked) payload.clear_note = true;
+  else if (nt) payload.note = nt;
+  if (!payload.dst && !payload.note && !payload.clear_note)
+    return toast(t("eNoChange"), true);
+
+  busy = true;
+  try {
+    const j = await api("/api/mapping/bulk", payload);
+    toast(j.changed ? t("tBulkDone", j.changed) : t("tBulkNone"), !j.changed);
+    selected.clear(); lastSig = "";
+  } catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
 };
 

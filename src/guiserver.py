@@ -471,6 +471,57 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "removed": before - len(rows),
                                "count": len(rows)})
 
+        if path == "/api/mapping/bulk":
+            targets = [str(s).strip() for s in (body.get("srcs") or []) if str(s).strip()]
+            if not targets:
+                return self._err("没有选中任何行", 400, "none_sel")
+
+            set_dst = "dst" in body and str(body.get("dst") or "").strip() != ""
+            dst = clean_code(body.get("dst")) if set_dst else ""
+            if set_dst:
+                if dst == "!SCI!":
+                    return self._err("条码被表格软件改成了科学计数法，请重新输入",
+                                     400, "sci")
+                if not CODE_RE.match(dst):
+                    return self._err("条码只能是数字、字母和 - _ .", 400, "bad_char")
+                if dst in targets:
+                    # 会让这一行自己映射自己
+                    return self._err("新条码和选中的某个原条码一样，没有意义",
+                                     400, "bulk_same")
+
+            clear_note = bool(body.get("clear_note"))
+            set_note = clear_note or ("note" in body
+                                      and str(body.get("note") or "").strip() != "")
+            note = "" if clear_note else str(body.get("note") or "").strip()[:80]
+
+            if not set_dst and not set_note:
+                return self._err("没有要修改的内容", 400, "no_change")
+
+            rows = load_mapping()
+            # 改之前先备份, 和导入一样
+            if rows:
+                try:
+                    save_path_backup(rows, MAPPING_F + ".bak")
+                except Exception:
+                    pass
+
+            tset = set(targets)
+            changed = 0
+            for r in rows:
+                if r["src"] not in tset:
+                    continue
+                hit = False
+                if set_dst and r["dst"] != dst:
+                    r["dst"] = dst
+                    hit = True
+                if set_note and r.get("note", "") != note:
+                    r["note"] = note
+                    hit = True
+                if hit:
+                    changed += 1
+            save_mapping(rows)
+            return self._json({"ok": True, "changed": changed, "count": len(rows)})
+
         if path == "/api/import/preview":
             fn = str(body.get("filename") or "")
             try:

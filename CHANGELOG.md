@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.0
+
+### 新增 / Added
+- 勾选后可以「批量修改」：把选中的多条统一改成同一个新条码，
+  或统一改备注、清空备注。改之前有实时预览，改之前自动备份
+  Bulk edit for selected rows — point them all at the same replacement code,
+  set or clear their notes. Live preview before applying, automatic backup
+- 配合搜索使用：搜出一批 → 全选 → 一次改完，不用一条条点
+  Works with search: filter, select all, change them in one go
+
 ## 2.1.0
 
 ### 新增 / Added
