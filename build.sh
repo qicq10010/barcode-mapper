@@ -49,7 +49,7 @@ install -m 0644 desktop/barcode-mapper.desktop \
                                            "$STAGE/usr/share/applications/"
 install -m 0644 icons/barcode-mapper.svg \
                 "$STAGE/usr/share/icons/hicolor/scalable/apps/"
-install -m 0644 README.zh-CN.md            "$STAGE/usr/share/doc/$PKG/README.md"
+install -m 0644 README.md                     "$STAGE/usr/share/doc/$PKG/README.md"
 install -m 0644 LICENSE                    "$STAGE/usr/share/doc/$PKG/"
 
 install -m 0644 debian/control             "$STAGE/DEBIAN/"

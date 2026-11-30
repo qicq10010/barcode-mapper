@@ -4,12 +4,11 @@
 
 # barcode-mapper
 
-**Rewrite barcode scanner output on Linux, with a GUI and a master switch.**
+**Linux 上的扫码枪条码重映射工具，带图形界面和一键总开关。**
 
-Intercepts a USB barcode scanner before the keystrokes reach your application,
-substitutes the scanned code using a lookup table, and types the replacement instead.
+在扫码枪的按键送到应用程序之前拦下来，查表换成另一个条码再输出。
 
-[中文说明](README.zh-CN.md) · [Changelog](CHANGELOG.md) · [Releases](../../releases)
+[English](README.en.md) · [更新日志](CHANGELOG.md) · [下载](../../releases)
 
 </div>
 
@@ -17,59 +16,51 @@ substitutes the scanned code using a lookup table, and types the replacement ins
 
 ```
  ┌─────────────┐   49305211    ┌────────────────┐  6901234567890  ┌─────────────┐
- │  scanner    │ ────────────► │ barcode-mapper │ ──────────────► │ your app    │
- │ (USB HID)   │   exclusive   │   lookup table │  virtual kbd    │ (POS, ERP…) │
- └─────────────┘     grab      └────────────────┘                 └─────────────┘
+ │   扫码枪     │ ────────────► │ barcode-mapper │ ──────────────► │  你的软件    │
+ │  (USB HID)  │    独占抓取    │     查映射表    │    虚拟键盘      │ (收银/ERP)  │
+ └─────────────┘               └────────────────┘                 └─────────────┘
                                         │
- ┌─────────────┐                        │  unmapped codes pass through unchanged
- │  keyboard   │ ───────────────────────┴────────────────────────► (never touched)
+ ┌─────────────┐                        │   表里没有的条码原样透传
+ │   键盘       │ ───────────────────────┴────────────────────────► （完全不碰）
  └─────────────┘
 ```
 
-A scanner in HID-keyboard mode is just a keyboard that types very fast.
-`barcode-mapper` takes exclusive control of that device (`EVIOCGRAB`), decodes the
-keystrokes into a string, looks it up, and replays the result through a virtual
-keyboard (`uinput`). Your application cannot tell the difference — no driver, no
-integration, no changes on the application side.
+HID 键盘模式的扫码枪，本质上就是一个打字飞快的键盘。本程序用 `EVIOCGRAB` 独占这个
+设备，把按键拼成字符串，查表之后通过 `uinput` 虚拟键盘把结果重新打出去。应用程序分辨
+不出区别——不用装驱动、不用改接口、应用那边一行代码都不用动。
 
-## When this is useful
+## 什么情况下用得上
 
-- **In-store or in-house labels** — you print your own barcodes for items that
-  have none (fresh food, bulk goods, repacked items) and need them to resolve to
-  an existing SKU.
-- **A supplier changed the barcode** and your catalogue has not caught up yet.
-- **Short codes** that need padding into a full EAN-13.
-- **Old and new packaging in parallel** while you run down remaining stock.
-- **Legacy systems you cannot modify** — warehouse, library, asset tracking —
-  where the scanner output format does not match what the software expects.
+- **自印条码**——现做、散装、分装的商品本身没有条码，自己打标签贴上，需要让它对应到
+  系统里已有的商品
+- **供应商换了条码**，但系统里的档案还没更新
+- **短码补全**成完整的 EAN-13
+- **新旧包装并行**，清库存期间两个码都要能扫
+- **改不动的老系统**——仓储、图书、资产盘点，扫出来的格式跟软件要的对不上
 
-If you can fix the mapping in the application itself, do that instead. This tool is
-for the cases where you cannot.
+如果能直接在应用里改，那就直接改。这个工具是给改不了的情况准备的。
 
-## Screenshots
+## 界面
 
-| Mappings | Scanners |
+| 映射表 | 扫码枪 |
 |---|---|
 | ![](docs/screenshots/01-mappings.png) | ![](docs/screenshots/02-scanners.png) |
 
-| Bulk import | Settings |
+| 批量导入 | 设置 |
 |---|---|
 | ![](docs/screenshots/03-import.png) | ![](docs/screenshots/04-settings.png) |
 
-> The interface is currently **Chinese only**. Translations welcome — all strings
-> live in a single file, [`src/web/index.html`](src/web/index.html).
+## 安装
 
-## Install
-
-Grab the `.deb` from [Releases](../../releases):
+从 [Releases](../../releases) 下载 `.deb`：
 
 ```bash
 sudo apt install ./barcode-mapper_2.0.0_all.deb
 ```
 
-Then open **条码映射管理** from the application menu, or run `barcode-mapper-gui`.
+然后在**应用程序菜单**里打开「条码映射管理」，或者终端执行 `barcode-mapper-gui`。
 
-Or build it yourself:
+也可以自己编译：
 
 ```bash
 git clone https://github.com/qicq10010/barcode-mapper.git
@@ -77,125 +68,108 @@ cd barcode-mapper
 ./build.sh --install
 ```
 
-### Requirements
+### 运行要求
 
 | | |
 |---|---|
-| OS | Debian / Ubuntu family with systemd |
-| Tested on | Xubuntu 22.04 (amd64) |
-| Packages | `python3` (≥3.8), `python3-evdev`; `python3-openpyxl` for `.xlsx` import |
-| Scanner | USB HID keyboard mode (the default for most scanners) |
-| Browser | any — the GUI is a local page, Firefox and Chromium both work |
+| 系统 | Debian / Ubuntu 系，带 systemd |
+| 验证过 | Xubuntu 22.04（amd64） |
+| 依赖包 | `python3`（≥3.8）、`python3-evdev`；导入 `.xlsx` 需要 `python3-openpyxl` |
+| 扫码枪 | USB HID 键盘模式（绝大多数扫码枪的出厂默认） |
+| 浏览器 | 随意，界面是本地网页，Firefox / Chromium 都行 |
 
-Serial (RS-232) and OPOS/JavaPOS scanners are **not** supported — this works at the
-Linux input-device layer, so the scanner has to present itself as a keyboard.
+**不支持**串口（RS-232）和 OPOS/JavaPOS 扫码枪——本程序工作在 Linux 输入设备层，
+扫码枪必须以键盘身份出现才行。
 
-## How to use it
+## 怎么用
 
-Everything is done in the GUI; nothing needs `sudo` or a service restart.
-Changes take effect within three seconds.
+全部在界面上操作，不需要 `sudo`，不需要重启服务，改完 3 秒内自动生效。
 
-1. **Scanners tab** — tick the devices to take over. Hot-plug is supported, and
-   matching is by device *name*, so `/dev/input/eventN` renumbering doesn't matter.
-2. **Mappings tab** — add pairs, or click one of the *recent scans* to fill the form
-   without typing thirteen digits by hand.
-3. **Bulk import tab** — load a CSV or Excel file. You get a diff preview
-   (added / changed / unchanged) before anything is written, and the current table is
-   backed up automatically.
-4. **The master switch** — off means the scanners pass through completely, exactly as
-   if the tool were not installed. This is the first thing to reach for if something
-   looks wrong.
+1. **扫码枪页**——勾选要接管的设备。支持热插拔；匹配的是设备**名字**，所以
+   `/dev/input/eventN` 编号变了也不影响。
+2. **映射表页**——填两个框保存。也可以点「最近扫过的条码」直接填，不用手打 13 位数字。
+3. **批量导入页**——选 CSV 或 Excel 文件，先看清楚「新增多少、改掉多少、哪几条会被
+   覆盖」，确认了才写入，写入前自动备份旧表。
+4. **总开关**——拨到「关」，扫码枪完全直通，跟没装这个程序一样。
+   发现任何不对劲，第一反应就是拨这个开关。
 
-### Safety mechanisms
+### 安全机制
 
-This runs on machines where a broken scanner means a queue of waiting customers, so:
+这东西跑在收银台上，扫不出码就是客人排队，所以：
 
-- **Keyboards, touchscreens, mice and payment dongles cannot be selected** — they are
-  filtered out of the device list entirely.
-- Devices whose name contains `keyboard` ask for confirmation before being grabbed.
-- **Human-typing detection** — if a grabbed device produces three consecutive inputs
-  at human typing speed rather than scanner speed, it is released automatically and
-  the GUI says so. This is the backstop against grabbing a real keyboard and losing
-  the ability to type.
-- Any crash or signal releases every grabbed device, so the scanner reverts to normal
-  rather than going dead.
-- systemd restarts the daemon after 2 seconds.
-- A configurable **kill barcode** (default `99900000000001`) flips the master switch
-  off. Print it, keep it at the counter — anyone can recover without a terminal.
+- **键盘、触摸屏、鼠标、支付设备勾不动**——直接从可选列表里排除
+- 名字里带 `keyboard` 的设备勾选时会二次确认
+- **人工打字检测**——某个被接管的设备如果连续三次的输入节奏像人在打字而不是扫码枪，
+  程序会自动放开它并在界面上提示。这是防止误抓真键盘导致打字失灵的最后一道保险
+- 任何崩溃或退出信号都会释放所有被接管的设备，扫码枪恢复原样而不是变砖
+- systemd 在崩溃 2 秒后自动重启
+- **停用条码**（默认 `99900000000001`）扫一下就把总开关拨到「关」。
+  打印出来贴在收银台，店员不用碰终端也能自救
 
-## Configuration
+## 配置文件
 
-Everything lives in `/var/lib/barcode-mapper/`, owned by the desktop user, so the GUI
-writes it without privilege escalation:
+全部在 `/var/lib/barcode-mapper/`，属主是桌面用户，所以界面不需要提权就能写：
 
-| File | |
+| 文件 | |
 |---|---|
-| `mapping.csv` | `original,replacement,note` — one pair per line, UTF-8 |
-| `config.json` | master switch, selected scanners, timing, kill barcode |
-| `status.json` | written by the daemon; read by the GUI |
-| `recent.json` | last 40 scanned codes |
+| `mapping.csv` | `原条码,新条码,备注`，一行一条，UTF-8 |
+| `config.json` | 总开关、选中的扫码枪、时序参数、停用条码 |
+| `status.json` | 守护进程写，界面读 |
+| `recent.json` | 最近 40 个扫过的条码 |
 
-`mapping.csv` is plain CSV and safe to edit by hand or generate from a script. If you
-edit it in a spreadsheet, beware: Excel and LibreOffice will happily turn
-`6901234567890` into `6.90123E+12`. The importer detects this and skips those rows
-with a clear message rather than writing a broken table.
+`mapping.csv` 就是普通 CSV，手工改或者脚本生成都行。但**用表格软件改要小心**：
+Excel 和 LibreOffice 会把 `6901234567890` 存成 `6.90123E+12`。导入时程序会识别出
+这种行并跳过，同时告诉你是第几行，不会把表写坏。
 
-### Tuning
+### 调参
 
-`key_delay` (default 2 ms per character) is the gap between synthesized keystrokes.
-If the receiving application drops characters, raise it — a dropped digit silently
-becomes a *different* valid code, which is far worse than being slow.
+`key_delay`（默认每个字符 2 毫秒）是输出时按键之间的间隔。如果接收的软件偶尔少字符，
+把它调大——**少一位数字会变成另一个合法的条码**，比慢一点危险得多。
 
-## Troubleshooting
+## 排障
 
 ```bash
-sudo systemctl status barcode-mapper     # is it running
-sudo journalctl -u barcode-mapper -f     # live log
-sudo systemctl stop barcode-mapper       # emergency: scanners back to normal
-barcode-mapper-gui                       # open the interface
+sudo systemctl status barcode-mapper     # 看状态
+sudo journalctl -u barcode-mapper -f     # 实时日志
+sudo systemctl stop barcode-mapper       # 应急：扫码枪立刻恢复原样
+barcode-mapper-gui                       # 打开界面
 ```
 
-| Symptom | Cause |
+| 现象 | 原因 |
 |---|---|
-| Both original *and* replacement appear | The grab failed — check the log for `独占失败`; another process holds the device |
-| Nothing happens when scanning | Device not selected, or the daemon is not running |
-| Characters missing or out of order | Raise `key_delay` in Settings |
-| A device was released on its own | Human-typing detection fired; re-tick it if it really is a scanner |
+| 原条码和新条码都出来了 | 独占失败，日志里看 `独占失败`，通常是别的程序占着设备 |
+| 扫码完全没反应 | 设备没勾选，或者守护进程没在跑 |
+| 少字符、顺序乱 | 在设置页把 `key_delay` 调大 |
+| 某个设备自己被放开了 | 人工打字检测触发了；确认是扫码枪就重新勾一次 |
 
-The GUI binds to `127.0.0.1` only and requires a one-time token, so it is not
-reachable from the network — but for the same reason you must launch it from the menu
-or via `barcode-mapper-gui`. Typing the URL by hand will be rejected.
+界面只监听 `127.0.0.1` 且需要一次性令牌，外部访问不到。也正因如此，**必须从菜单或
+`barcode-mapper-gui` 打开**，手动在浏览器敲网址会被拒绝。
 
-## A note on responsible use
+## 关于合规使用
 
-Substituting a barcode means the **replacement** code is what lands in your sales,
-inventory and audit records — not what the customer actually took off the shelf. For
-in-house labels and supplier code changes that is exactly what you want, because both
-codes refer to the same product.
+条码一旦替换，进入销售、库存和审计记录的就是**替换后**的那个码，不是顾客实际拿走的
+商品。对自印标签和供应商换码来说这正是你要的效果，因为两个码指的本来就是同一个商品。
 
-If the two codes refer to *different* products, you are writing records that do not
-match reality. Depending on where you are and what you sell, that may break
-traceability obligations (food, pharmaceuticals, alcohol, tobacco, controlled goods),
-franchise agreements, or tax reporting. Keep a reconciliation log, and check the rules
-that apply to you first. That is your call, not this tool's.
+但如果两个码指的是**不同的商品**，那你写进系统的记录就和实际情况对不上了。具体到你所
+在的地区和经营的品类，这可能牵涉到追溯义务（食品、药品、酒类、烟草、专卖品）、加盟
+协议，或者税务申报。建议另外记一本对照台账，并且先弄清楚适用于你的规定。这是你自己的
+判断，工具不替你做决定。
 
-## Contributing
+## 参与改进
 
-Issues and pull requests welcome, particularly:
+欢迎提 Issue 和 PR，特别是：
 
-- **UI translations** — all strings are in `src/web/index.html`
-- **Scanner compatibility reports** — model, vendor, and whether it worked
-- **Distro reports** beyond Ubuntu 22.04
+- **界面翻译**——所有文案都在 `src/web/index.html` 这一个文件里
+- **扫码枪兼容性反馈**——型号、厂商、能不能用
+- **Ubuntu 22.04 以外的发行版**测试报告
 
-Keep it dependency-free where possible: the daemon needs only `evdev`, and the GUI is
-Python standard library plus one HTML file, which is deliberate — this runs on
-machines nobody wants to debug.
+尽量不要引入新依赖：守护进程只用到 `evdev`，界面是 Python 标准库加一个 HTML 文件，
+这是有意为之——它跑在没人愿意半夜去调试的机器上。
 
-## Credits
+## 致谢
 
-Built by Jabari ([@qicq10010](https://github.com/qicq10010)) together with
-[Claude](https://claude.ai) (Anthropic).
+由 Jabari（[@qicq10010](https://github.com/qicq10010)）与 [Claude](https://claude.ai)（Anthropic）协作完成。
 
-## License
+## 许可
 
-MIT — see [LICENSE](LICENSE).
+MIT，见 [LICENSE](LICENSE)。
