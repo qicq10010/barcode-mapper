@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=条码映射管理
+Name[en]=Barcode Mapper
+GenericName=扫码枪条码替换
+Comment=管理扫码枪条码映射，随时开关
+Comment[en]=Manage barcode scanner code mappings
+Exec=barcode-mapper-gui
+Icon=barcode-mapper
+Terminal=false
+Categories=Utility;Office;
+Keywords=barcode;scanner;pos;条码;扫码枪;收银;
+StartupNotify=true

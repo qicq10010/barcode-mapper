@@ -1,0 +1,19 @@
+Package: barcode-mapper
+Version: 2.0.0
+Section: utils
+Priority: optional
+Architecture: all
+Depends: python3 (>= 3.8), python3-evdev, systemd
+Recommends: python3-openpyxl, xdg-utils, zenity
+Maintainer: Barcode Mapper <barcode-mapper@localhost>
+Installed-Size: 164
+Description: 扫码枪条码映射工具 (带图形界面)
+ 在 Linux 收银机上拦截扫码枪输入，把商品原本的条码替换成收银系统
+ 认识的另一个条码，再送给收银软件。
+ .
+ 特点:
+  * 图形界面管理映射表，支持从 CSV / Excel 批量导入
+  * 一个总开关随时启停，关闭后扫码枪完全直通
+  * 扫码枪即插即用，界面上勾选即可，不用改配置文件
+  * 键盘、触摸屏、支付设备自动保护，不会被误接管
+  * 程序异常退出时自动释放设备，不会卡死收银台

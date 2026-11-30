@@ -1,0 +1,55 @@
+#!/bin/sh
+# 启动条码映射管理界面: 拉起本地 web 服务(若未运行), 然后用浏览器打开
+set -u
+
+SERVER=/usr/lib/barcode-mapper/guiserver.py
+PORT="${BARCODE_MAPPER_PORT:-7623}"
+OUT=$(mktemp /tmp/bcmgui.XXXXXX) || exit 1
+ERR=$(mktemp /tmp/bcmgui.XXXXXX) || exit 1
+trap 'rm -f "$OUT" "$ERR"' EXIT
+
+die() {
+    if command -v zenity >/dev/null 2>&1; then
+        zenity --error --no-wrap --title="条码映射管理" --text="$1" 2>/dev/null
+    elif command -v xmessage >/dev/null 2>&1; then
+        xmessage -center "$1"
+    fi
+    echo "$1" >&2
+    exit 1
+}
+
+[ -r "$SERVER" ] || die "找不到 $SERVER\n请重新安装 barcode-mapper。"
+
+# guiserver 启动后会在第一行打印 token;
+# 如果服务已经在跑, 它会打印现有 token 然后立刻退出。
+setsid /usr/bin/python3 "$SERVER" >"$OUT" 2>"$ERR" &
+
+TOKEN=""
+i=0
+while [ $i -lt 60 ]; do
+    TOKEN=$(head -n 1 "$OUT" 2>/dev/null || true)
+    [ -n "$TOKEN" ] && break
+    i=$((i + 1))
+    sleep 0.1
+done
+
+if [ -z "$TOKEN" ]; then
+    MSG=$(head -c 500 "$ERR" 2>/dev/null)
+    die "管理界面启动失败。\n\n${MSG:-没有更多信息}\n\n可在终端执行下面这条看详细错误:\npython3 $SERVER"
+fi
+
+URL="http://127.0.0.1:${PORT}/?t=${TOKEN}"
+
+if command -v firefox >/dev/null 2>&1; then
+    firefox --new-window "$URL" >/dev/null 2>&1 &
+elif command -v chromium >/dev/null 2>&1; then
+    chromium --app="$URL" >/dev/null 2>&1 &
+elif command -v chromium-browser >/dev/null 2>&1; then
+    chromium-browser --app="$URL" >/dev/null 2>&1 &
+elif command -v xdg-open >/dev/null 2>&1; then
+    xdg-open "$URL" >/dev/null 2>&1 &
+else
+    die "找不到浏览器。请手动打开:\n$URL"
+fi
+
+exit 0

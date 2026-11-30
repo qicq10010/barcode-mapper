@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>条码映射管理</title>
+<style>
+:root{
+  --bg:#f4f5f7; --card:#fff; --line:#dfe3e8; --text:#1c2430; --dim:#67727f;
+  --on:#15994f; --on-bg:#e6f6ec; --off:#c23b2e; --off-bg:#fdecea;
+  --accent:#2563c9; --accent-d:#1b4a99; --warn:#9a6700; --warn-bg:#fff6dd;
+  --shadow:0 1px 3px rgba(20,30,45,.10),0 6px 18px rgba(20,30,45,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--text);
+  font:16px/1.55 "Noto Sans CJK SC","Source Han Sans SC","WenQuanYi Micro Hei",
+       "Microsoft YaHei",system-ui,sans-serif;
+  -webkit-text-size-adjust:100%;
+}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+
+/* ---------- 顶部开关 ---------- */
+.master{
+  background:var(--card); border-radius:14px; box-shadow:var(--shadow);
+  padding:18px 20px; display:flex; align-items:center; gap:18px; flex-wrap:wrap;
+  border-left:8px solid var(--off);
+}
+.master.on{border-left-color:var(--on)}
+.master h1{font-size:19px;margin:0 0 3px;font-weight:700;letter-spacing:.3px}
+.mstat{font-size:14px;color:var(--dim)}
+.grow{flex:1 1 180px;min-width:160px}
+
+.switch{
+  position:relative;width:118px;height:56px;border-radius:28px;border:none;
+  background:var(--off);cursor:pointer;transition:background .18s;flex:none;
+  box-shadow:inset 0 1px 4px rgba(0,0,0,.18);
+}
+.switch.on{background:var(--on)}
+.switch::after{
+  content:"";position:absolute;top:5px;left:5px;width:46px;height:46px;
+  border-radius:50%;background:#fff;transition:left .18s;
+  box-shadow:0 2px 5px rgba(0,0,0,.28);
+}
+.switch.on::after{left:67px}
+.switch span{
+  position:absolute;top:0;line-height:56px;font-size:14px;font-weight:700;
+  color:#fff;letter-spacing:1px;
+}
+.switch span.l{left:14px;opacity:0}
+.switch span.r{right:14px;opacity:1}
+.switch.on span.l{opacity:1}
+.switch.on span.r{opacity:0}
+
+.pill{
+  display:inline-block;padding:3px 11px;border-radius:999px;
+  font-size:13px;font-weight:700;
+}
+.pill.ok{background:var(--on-bg);color:var(--on)}
+.pill.bad{background:var(--off-bg);color:var(--off)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+
+/* ---------- 标签页 ---------- */
+.tabs{display:flex;gap:6px;margin:18px 0 0;flex-wrap:wrap}
+.tabs button{
+  border:1px solid transparent;background:transparent;color:var(--dim);
+  font:inherit;font-weight:600;padding:10px 18px;border-radius:10px 10px 0 0;
+  cursor:pointer;font-size:15px;
+}
+.tabs button:hover{color:var(--text);background:rgba(255,255,255,.6)}
+.tabs button.sel{background:var(--card);color:var(--text);box-shadow:var(--shadow)}
+.panel{
+  background:var(--card);border-radius:0 14px 14px 14px;box-shadow:var(--shadow);
+  padding:20px;min-height:340px;
+}
+.panel[hidden]{display:none}
+
+h2{font-size:15px;margin:0 0 12px;letter-spacing:.4px}
+h2 .sub{font-weight:400;color:var(--dim);font-size:13px;margin-left:8px}
+.sec+.sec{margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
+
+/* ---------- 表单 ---------- */
+input[type=text],input[type=number],select{
+  font:inherit;padding:11px 13px;border:1px solid var(--line);border-radius:9px;
+  background:#fff;color:var(--text);min-width:0;
+}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+label.fld{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--dim);font-weight:600}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.row>label.fld{flex:1 1 170px}
+
+button.btn{
+  font:inherit;font-weight:700;padding:11px 20px;border-radius:9px;
+  border:1px solid var(--line);background:#fff;color:var(--text);cursor:pointer;
+}
+button.btn:hover{background:#f0f2f5}
+button.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+button.btn.pri:hover{background:var(--accent-d)}
+button.btn.dan{background:var(--off);border-color:var(--off);color:#fff}
+button.btn.dan:hover{filter:brightness(.92)}
+button.btn:disabled{opacity:.45;cursor:not-allowed}
+button.mini{padding:5px 12px;font-size:13px;font-weight:600}
+
+/* ---------- 表格 ---------- */
+.tbox{border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:52vh}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{
+  background:#eef1f4;font-size:12px;color:var(--dim);letter-spacing:.6px;
+  position:sticky;top:0;z-index:1;
+}
+tbody tr:hover{background:#f7f9fb}
+td.code{font-family:ui-monospace,"DejaVu Sans Mono",Menlo,Consolas,monospace;font-size:15px}
+td.note{white-space:normal;color:var(--dim);font-size:13px;max-width:280px}
+td.act{text-align:right}
+.arrow{color:var(--dim);padding:0 2px}
+.empty{padding:34px 10px;text-align:center;color:var(--dim)}
+
+/* ---------- 芯片 ---------- */
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{
+  font:inherit;font-size:14px;padding:7px 13px;border-radius:999px;
+  border:1px dashed var(--line);background:#fafbfc;cursor:pointer;
+  font-family:ui-monospace,"DejaVu Sans Mono",monospace;
+}
+.chip:hover{border-style:solid;border-color:var(--accent);color:var(--accent)}
+.chip small{font-family:system-ui,sans-serif;color:var(--dim);margin-left:6px}
+
+/* ---------- 设备 ---------- */
+.dev{
+  display:flex;gap:13px;align-items:flex-start;padding:13px 14px;
+  border:1px solid var(--line);border-radius:10px;margin-bottom:9px;
+}
+.dev.sel{border-color:var(--on);background:var(--on-bg)}
+.dev.block{opacity:.6;background:#f7f8f9}
+.dev input[type=checkbox]{width:22px;height:22px;margin-top:3px;flex:none;cursor:pointer}
+.dev .nm{font-weight:700;font-size:15px}
+.dev .meta{font-size:12.5px;color:var(--dim);font-family:ui-monospace,monospace;margin-top:2px}
+.dev .why{font-size:12.5px;color:var(--off);margin-top:3px}
+
+/* ---------- 提示 ---------- */
+.note-box{
+  background:var(--warn-bg);border-left:4px solid var(--warn);color:#5c4100;
+  padding:12px 15px;border-radius:0 9px 9px 0;font-size:14px;margin:14px 0;
+}
+.note-box.info{background:#eaf1fd;border-left-color:var(--accent);color:#17365f}
+.note-box b{display:block;margin-bottom:3px}
+.note-box ul{margin:6px 0 0;padding-left:18px}
+
+#toast{
+  position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(140%);
+  background:#1c2430;color:#fff;padding:13px 24px;border-radius:10px;
+  font-weight:600;box-shadow:0 8px 28px rgba(0,0,0,.3);transition:transform .22s;
+  z-index:50;max-width:88vw;text-align:center;
+}
+#toast.show{transform:translateX(-50%) translateY(0)}
+#toast.bad{background:var(--off)}
+
+.diag{
+  position:fixed;inset:0;background:rgba(18,24,33,.5);display:flex;
+  align-items:center;justify-content:center;padding:18px;z-index:40;
+}
+.diag[hidden]{display:none}
+.diag>div{
+  background:var(--card);border-radius:14px;padding:22px;max-width:620px;width:100%;
+  max-height:86vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.3);
+}
+.diag h3{margin:0 0 12px;font-size:18px}
+.stat{display:flex;gap:22px;flex-wrap:wrap;margin:12px 0 16px}
+.stat div{font-size:13px;color:var(--dim)}
+.stat b{display:block;font-size:26px;color:var(--text);font-weight:700}
+.ftr{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.muted{color:var(--dim);font-size:13.5px}
+code{background:#eef1f4;padding:1px 6px;border-radius:4px;font-size:13.5px}
+@media(max-width:620px){
+  .wrap{padding:10px}
+  .panel{padding:15px;border-radius:12px}
+  td.note{display:none} th.note{display:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="master" id="master">
+    <button class="switch" id="sw" aria-label="总开关">
+      <span class="l">开</span><span class="r">关</span>
+    </button>
+    <div class="grow">
+      <h1 id="mTitle">条码映射管理</h1>
+      <div class="mstat" id="mStat">正在读取状态…</div>
+    </div>
+    <div style="text-align:right">
+      <div id="svcPill" class="pill bad">未运行</div>
+      <div class="mstat" style="margin-top:5px" id="devStat">—</div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button data-t="map" class="sel">映射表</button>
+    <button data-t="dev">扫码枪</button>
+    <button data-t="imp">批量导入</button>
+    <button data-t="set">设置</button>
+  </div>
+
+  <!-- ============ 映射表 ============ -->
+  <section class="panel" id="p-map">
+    <div class="sec">
+      <h2>新增 / 修改<span class="sub">填好点保存，3 秒内自动生效</span></h2>
+      <div class="row">
+        <label class="fld">原条码（商品上印的）
+          <input type="text" id="fSrc" placeholder="4006381333931" autocomplete="off">
+        </label>
+        <label class="fld">新条码（收银系统认的）
+          <input type="text" id="fDst" placeholder="20000101" autocomplete="off">
+        </label>
+        <label class="fld">备注（可不填）
+          <input type="text" id="fNote" placeholder="哪个商品" autocomplete="off">
+        </label>
+        <button class="btn pri" id="bSave">保存</button>
+        <button class="btn" id="bClear" hidden>取消</button>
+      </div>
+      <div id="recentBox" style="margin-top:14px" hidden>
+        <div class="muted" style="margin-bottom:7px">最近扫过的条码（点一下填进上面）：</div>
+        <div class="chips" id="recent"></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>全部映射 <span class="sub" id="cnt"></span></h2>
+      <div class="row" style="margin-bottom:12px">
+        <input type="text" id="q" placeholder="搜索条码或备注…" style="flex:1 1 240px">
+        <button class="btn" id="bDel" disabled>删除选中</button>
+        <button class="btn" id="bExport">导出备份</button>
+      </div>
+      <div class="tbox">
+        <table>
+          <thead><tr>
+            <th style="width:38px"><input type="checkbox" id="chkAll"></th>
+            <th>原条码</th><th>新条码</th><th class="note">备注</th><th></th>
+          </tr></thead>
+          <tbody id="tb"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 扫码枪 ============ -->
+  <section class="panel" id="p-dev" hidden>
+    <h2>选择要接管的扫码枪<span class="sub">勾上就生效，不用重启</span></h2>
+    <div class="note-box info">
+      <b>怎么认出哪个是扫码枪</b>
+      拿不准就先不勾，用扫码枪扫一下，到「映射表」页看「最近扫过的条码」——
+      有记录就说明已经勾对了。键盘、触摸屏、支付设备已经自动锁住，勾不了。
+    </div>
+    <div id="devs"></div>
+    <div class="ftr"><button class="btn pri" id="bDev">保存选择</button></div>
+  </section>
+
+  <!-- ============ 导入 ============ -->
+  <section class="panel" id="p-imp" hidden>
+    <h2>从表格批量导入</h2>
+    <div class="note-box">
+      <b>表格格式：第一列＝原条码，第二列＝新条码，第三列＝备注（可省略）</b>
+      第一行是不是标题都行，程序会自动跳过。
+      <ul>
+        <li>支持 <code>.csv</code>、<code>.txt</code><span id="xlsxYes">、<code>.xlsx</code></span></li>
+        <li>Excel/WPS 存 CSV 时请选「CSV UTF-8」</li>
+        <li>条码被存成 <code>6.9E+12</code> 这种的会自动跳过并提示，不会写坏表</li>
+      </ul>
+    </div>
+    <div class="row">
+      <input type="file" id="file" accept=".csv,.txt,.tsv,.xlsx,.xlsm" style="flex:1 1 260px">
+    </div>
+    <div class="note-box info" style="margin-top:20px">
+      导入前会先让你看清楚「新增多少条、改掉多少条」，确认了才写入；
+      写入前自动备份一份旧表。
+    </div>
+  </section>
+
+  <!-- ============ 设置 ============ -->
+  <section class="panel" id="p-set" hidden>
+    <div class="sec">
+      <h2>停用条码<span class="sub">印出来贴在收银台，扫一下立刻关掉映射</span></h2>
+      <div class="row">
+        <label class="fld">条码内容
+          <input type="text" id="sKill" style="max-width:280px">
+        </label>
+        <button class="btn" id="bKill">保存</button>
+      </div>
+      <div class="muted" style="margin-top:8px">
+        扫它＝把上面的总开关拨到「关」，扫码枪立刻恢复原样。关掉后回这个界面重新打开即可。
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>输出速度<span class="sub">收银软件偶尔少字符时才调</span></h2>
+      <div class="row">
+        <label class="fld">每个字符间隔（秒）
+          <select id="sDelay">
+            <option value="0">0　最快（可能丢字符）</option>
+            <option value="0.002">0.002　默认</option>
+            <option value="0.006">0.006　保守</option>
+            <option value="0.015">0.015　最稳（偏慢）</option>
+          </select>
+        </label>
+        <button class="btn" id="bDelay">保存</button>
+      </div>
+      <div class="muted" style="margin-top:8px">
+        丢字符比慢更危险——缺一位就成了别的商品。宁可调大。
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>出问题怎么办</h2>
+      <div class="note-box">
+        <b>收银台扫不出东西了</b>
+        先把上面的总开关拨到「关」，扫码枪立刻恢复原样，先让生意跑起来。<br>
+        界面也打不开时，在终端执行：<code>sudo systemctl stop barcode-mapper</code>
+      </div>
+      <div class="muted" id="verInfo"></div>
+    </div>
+  </section>
+
+  <div class="muted" style="text-align:center;padding:22px 0 8px">
+    改动即时生效 · 数据存放在 /var/lib/barcode-mapper/
+  </div>
+</div>
+
+<div class="diag" id="diag" hidden><div>
+  <h3 id="dTitle"></h3>
+  <div id="dBody"></div>
+  <div class="ftr">
+    <button class="btn" id="dNo">取消</button>
+    <button class="btn pri" id="dYes">确定</button>
+  </div>
+</div></div>
+
+<div id="toast"></div>
+
+<script>
+const TOKEN = "__TOKEN__";
+let ST = {config:{}, mappings:[], status:{}, recent:[], devices:[], alive:false};
+let editing = null;       // 正在编辑的原条码
+let lastSig = "";         // 映射表签名, 变了才重绘
+let selected = new Set();
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function toast(msg, bad) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = "show" + (bad ? " bad" : "");
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.className = "", bad ? 4200 : 2200);
+}
+
+async function api(path, body) {
+  const opt = {headers:{"X-Token":TOKEN}};
+  if (body !== undefined) {
+    opt.method = "POST";
+    opt.headers["Content-Type"] = "application/json";
+    opt.body = JSON.stringify(body);
+  }
+  let r, j;
+  try { r = await fetch(path, opt); } catch (e) { throw new Error("连不上后台服务"); }
+  try { j = await r.json(); } catch (e) { throw new Error("后台返回异常 (" + r.status + ")"); }
+  if (!r.ok || j.ok === false) throw new Error(j.error || ("出错了 " + r.status));
+  return j;
+}
+
+function confirmBox(title, html, yesLabel) {
+  return new Promise(res => {
+    $("#dTitle").textContent = title;
+    $("#dBody").innerHTML = html;
+    $("#dYes").textContent = yesLabel || "确定";
+    $("#diag").hidden = false;
+    const done = v => { $("#diag").hidden = true; res(v); };
+    $("#dYes").onclick = () => done(true);
+    $("#dNo").onclick = () => done(false);
+  });
+}
+
+/* ---------------- 渲染 ---------------- */
+
+function renderMaster() {
+  const on = !!ST.config.enabled, alive = ST.alive;
+  $("#sw").className = "switch" + (on ? " on" : "");
+  $("#master").className = "master" + (on ? " on" : "");
+  $("#mTitle").textContent = on ? "映射已开启" : "映射已关闭";
+  $("#mStat").textContent = on
+    ? "扫码枪扫到表里的条码会自动换成新条码"
+    : "扫码枪完全直通，和没装这个程序一样";
+
+  const p = $("#svcPill");
+  if (!alive) { p.className = "pill bad"; p.textContent = "后台未运行"; }
+  else if (on) { p.className = "pill ok"; p.textContent = "运行中"; }
+  else { p.className = "pill warn"; p.textContent = "待命中"; }
+
+  const gr = (ST.status.devices || []).filter(d => d.grabbed).length;
+  const tot = (ST.status.devices || []).length;
+  $("#devStat").textContent = !alive ? "—"
+    : (tot ? (on ? "已接管 " + gr + "/" + tot + " 把扫码枪" : "已连接 " + tot + " 把扫码枪")
+           : "还没选扫码枪");
+  const paused = ST.status.paused || [];
+  let warnEl = $("#pausedWarn");
+  if (paused.length) {
+    if (!warnEl) {
+      warnEl = document.createElement("div");
+      warnEl.id = "pausedWarn";
+      warnEl.className = "note-box";
+      warnEl.style.margin = "14px 0 0";
+      $("#master").insertAdjacentElement("afterend", warnEl);
+    }
+    warnEl.innerHTML = "<b>有设备被自动放开了</b>" + esc(ST.status.last_error || "");
+  } else if (warnEl) { warnEl.remove(); }
+
+  $("#verInfo").textContent = "版本 " + (ST.status.version || "?")
+    + (ST.status.started_at ? " · 后台启动于 " + ST.status.started_at : "")
+    + (ST.status.last_error ? " · 上次错误：" + ST.status.last_error : "");
+}
+
+function renderTable() {
+  const q = $("#q").value.trim().toLowerCase();
+  const rows = ST.mappings.filter(r => !q ||
+    r.src.toLowerCase().includes(q) || r.dst.toLowerCase().includes(q) ||
+    (r.note || "").toLowerCase().includes(q));
+  $("#cnt").textContent = q ? ("筛出 " + rows.length + " / 共 " + ST.mappings.length + " 条")
+                            : ("共 " + ST.mappings.length + " 条");
+  if (!rows.length) {
+    $("#tb").innerHTML = '<tr><td colspan="5" class="empty">'
+      + (ST.mappings.length ? "没有符合搜索的记录" : "还没有任何映射，在上面添加第一条")
+      + '</td></tr>';
+  } else {
+    $("#tb").innerHTML = rows.map(r => `<tr>
+      <td><input type="checkbox" class="rk" data-s="${esc(r.src)}"
+          ${selected.has(r.src) ? "checked" : ""}></td>
+      <td class="code">${esc(r.src)}</td>
+      <td class="code"><span class="arrow">→</span>${esc(r.dst)}</td>
+      <td class="note">${esc(r.note || "")}</td>
+      <td class="act"><button class="btn mini" data-e="${esc(r.src)}">修改</button></td>
+    </tr>`).join("");
+  }
+  $$("#tb .rk").forEach(c => c.onchange = () => {
+    c.checked ? selected.add(c.dataset.s) : selected.delete(c.dataset.s);
+    $("#bDel").disabled = !selected.size;
+    $("#bDel").textContent = selected.size ? "删除选中 " + selected.size + " 条" : "删除选中";
+  });
+  $$("#tb [data-e]").forEach(b => b.onclick = () => startEdit(b.dataset.e));
+}
+
+function renderRecent() {
+  const seen = new Set(ST.mappings.map(r => r.src));
+  const list = (ST.recent || []).slice(0, 12);
+  $("#recentBox").hidden = !list.length;
+  $("#recent").innerHTML = list.map(r => {
+    const done = seen.has(r.code);
+    return `<button class="chip" data-c="${esc(r.code)}">${esc(r.code)}`
+      + `<small>${done ? "已有映射" : esc((r.ts || "").slice(11, 16))}</small></button>`;
+  }).join("");
+  $$("#recent .chip").forEach(b => b.onclick = () => {
+    $("#fSrc").value = b.dataset.c;
+    const hit = ST.mappings.find(r => r.src === b.dataset.c);
+    if (hit) startEdit(hit.src); else $("#fDst").focus();
+  });
+}
+
+function renderDevices() {
+  const picked = (ST.config.devices || []);
+  const isSel = n => picked.some(p => n.toLowerCase().includes(p.toLowerCase()));
+  const live = {};
+  (ST.status.devices || []).forEach(d => live[d.name] = d);
+  $("#devs").innerHTML = ST.devices.map((d, i) => {
+    const sel = !d.blocked && isSel(d.name);
+    const why = d.blocked ? "系统设备或已被保护，不能接管"
+              : (d.risky ? "名字里带 keyboard，确认是扫码枪再勾" : "");
+    return `<label class="dev ${sel ? "sel" : ""} ${d.blocked ? "block" : ""}">
+      <input type="checkbox" data-n="${esc(d.name)}" ${sel ? "checked" : ""}
+             ${d.blocked ? "disabled" : ""}>
+      <div>
+        <div class="nm">${esc(d.name)}</div>
+        <div class="meta">${esc(d.path)}${live[d.name] && live[d.name].grabbed ? "　· 已接管" : ""}</div>
+        ${why ? `<div class="why">${esc(why)}</div>` : ""}
+      </div></label>`;
+  }).join("") || '<div class="empty">没读到输入设备</div>';
+
+  $$("#devs input[type=checkbox]").forEach(c => c.onchange = async () => {
+    if (!c.checked) return;
+    const d = ST.devices.find(x => x.name === c.dataset.n);
+    if (!d || !d.risky) return;
+    const ok = await confirmBox("确认这是扫码枪？",
+      `<p><b>${esc(d.name)}</b></p>`
+      + "<p>这个设备名字里带 keyboard。如果它其实是收银台的键盘，勾上之后"
+      + "<b>键盘会被接管，打字会失灵</b>。</p>"
+      + '<p class="muted">万一勾错了：用鼠标回到这个界面，把顶上的总开关拨到「关」，'
+      + "键盘立刻恢复。程序也会在察觉到「像人在打字」时自动放开。</p>",
+      "确认是扫码枪");
+    if (!ok) { c.checked = false; c.closest(".dev").classList.remove("sel"); }
+  });
+}
+
+function startEdit(src) {
+  const r = ST.mappings.find(x => x.src === src);
+  if (!r) return;
+  editing = src;
+  $("#fSrc").value = r.src; $("#fDst").value = r.dst; $("#fNote").value = r.note || "";
+  $("#bSave").textContent = "保存修改";
+  $("#bClear").hidden = false;
+  $("#fDst").focus();
+  window.scrollTo({top:0, behavior:"smooth"});
+}
+
+function clearForm() {
+  editing = null;
+  $("#fSrc").value = $("#fDst").value = $("#fNote").value = "";
+  $("#bSave").textContent = "保存";
+  $("#bClear").hidden = true;
+}
+
+/* ---------------- 刷新 ---------------- */
+
+let busy = false;
+async function refresh() {
+  if (busy) return;
+  try {
+    const j = await api("/api/state");
+    ST = j;
+    renderMaster();
+    renderRecent();
+    const sig = JSON.stringify(ST.mappings);
+    if (sig !== lastSig) { lastSig = sig; selected.clear(); $("#chkAll").checked = false;
+                           $("#bDel").disabled = true; $("#bDel").textContent = "删除选中";
+                           renderTable(); }
+    if (!$("#p-dev").hidden) renderDevices();
+    $("#xlsxYes").hidden = !ST.has_xlsx;
+  } catch (e) {
+    $("#svcPill").className = "pill bad";
+    $("#svcPill").textContent = "界面失联";
+    $("#mStat").textContent = e.message;
+  }
+}
+
+/* ---------------- 事件 ---------------- */
+
+$("#sw").onclick = async () => {
+  const next = !ST.config.enabled;
+  if (!next) {
+    const ok = await confirmBox("关闭条码映射？",
+      "<p>关掉之后扫码枪<b>完全直通</b>，扫出来就是商品原本的条码，"
+      + "收银系统会认不出那些需要替换的商品。</p>"
+      + '<p class="muted">随时可以再打开。</p>', "关掉映射");
+    if (!ok) return;
+  }
+  busy = true;
+  try { await api("/api/toggle", {enabled: next}); ST.config.enabled = next;
+        renderMaster(); toast(next ? "映射已开启" : "映射已关闭，扫码枪直通"); }
+  catch (e) { toast(e.message, true); }
+  finally { busy = false; refresh(); }
+};
+
+$("#bSave").onclick = async () => {
+  const src = $("#fSrc").value.trim(), dst = $("#fDst").value.trim();
+  if (!src || !dst) return toast("原条码和新条码都要填", true);
+  busy = true;
+  try {
+    await api("/api/mapping/save", {src, dst, note:$("#fNote").value.trim(), old_src:editing});
+    toast(editing ? "已修改" : "已添加：" + src + " → " + dst);
+    clearForm(); lastSig = "";
+  } catch (e) { toast(e.message, true); }
+  finally { busy = false; refresh(); }
+};
+$("#bClear").onclick = clearForm;
+$("#fNote").onkeydown = e => { if (e.key === "Enter") $("#bSave").click(); };
+$("#fDst").onkeydown = e => { if (e.key === "Enter") $("#fNote").focus(); };
+$("#fSrc").onkeydown = e => { if (e.key === "Enter") $("#fDst").focus(); };
+
+$("#q").oninput = renderTable;
+$("#chkAll").onchange = e => {
+  selected.clear();
+  if (e.target.checked) $$("#tb .rk").forEach(c => selected.add(c.dataset.s));
+  renderTable();
+  $("#bDel").disabled = !selected.size;
+  $("#bDel").textContent = selected.size ? "删除选中 " + selected.size + " 条" : "删除选中";
+};
+
+$("#bDel").onclick = async () => {
+  const n = selected.size;
+  if (!n) return;
+  const ok = await confirmBox("删除 " + n + " 条映射？",
+    '<p>这些商品以后扫出来就是原本的条码了。</p><p class="muted">删掉不能撤销，'
+    + '建议先点「导出备份」。</p>', "删除");
+  if (!ok) return;
+  busy = true;
+  try { const j = await api("/api/mapping/delete", {srcs:[...selected]});
+        toast("已删除 " + j.removed + " 条"); selected.clear(); lastSig = ""; }
+  catch (e) { toast(e.message, true); }
+  finally { busy = false; refresh(); }
+};
+
+$("#bExport").onclick = () => {
+  (async () => {
+    try {
+      const r = await fetch("/api/export", {headers:{"X-Token":TOKEN}});
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const l = document.createElement("a");
+      l.href = url;
+      l.download = "mapping-" + new Date().toISOString().slice(0,10) + ".csv";
+      l.click();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      toast("已下载到「下载」文件夹");
+    } catch (e) { toast("导出失败", true); }
+  })();
+};
+
+$("#bDev").onclick = async () => {
+  const names = $$("#devs input[type=checkbox]:checked").map(c => c.dataset.n);
+  busy = true;
+  try { await api("/api/devices", {devices:names});
+        toast(names.length ? "已保存，接管 " + names.length + " 个设备" : "已全部取消接管"); }
+  catch (e) { toast(e.message, true); }
+  finally { busy = false; refresh(); }
+};
+
+$("#bKill").onclick = async () => {
+  busy = true;
+  try { await api("/api/settings", {kill_barcode:$("#sKill").value.trim()}); toast("已保存"); }
+  catch (e) { toast(e.message, true); }
+  finally { busy = false; refresh(); }
+};
+$("#bDelay").onclick = async () => {
+  busy = true;
+  try { await api("/api/settings", {key_delay:parseFloat($("#sDelay").value)}); toast("已保存"); }
+  catch (e) { toast(e.message, true); }
+  finally { busy = false; refresh(); }
+};
+
+$("#file").onchange = async ev => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  if (f.size > 20 * 1024 * 1024) { toast("文件太大", true); ev.target.value = ""; return; }
+  const buf = await f.arrayBuffer();
+  let bin = "";
+  const bytes = new Uint8Array(buf);
+  for (let i = 0; i < bytes.length; i += 8192)
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  busy = true;
+  let pv;
+  try { pv = await api("/api/import/preview", {filename:f.name, data:btoa(bin)}); }
+  catch (e) { busy = false; ev.target.value = ""; return toast(e.message, true); }
+  busy = false;
+  ev.target.value = "";
+
+  const all = pv.add.concat(pv.update);
+  let html = `<div class="stat">
+      <div><b>${pv.add.length}</b>新增</div>
+      <div><b>${pv.update.length}</b>修改</div>
+      <div><b>${pv.same_count}</b>已存在不变</div></div>`;
+  if (pv.update.length) {
+    html += '<div class="note-box"><b>下面这些会被改掉原来的对应关系</b>'
+      + pv.update.slice(0, 8).map(r =>
+          `<div class="muted">${esc(r.src)}：${esc(r.old_dst)} → <b>${esc(r.dst)}</b></div>`).join("")
+      + (pv.update.length > 8 ? `<div class="muted">…还有 ${pv.update.length - 8} 条</div>` : "")
+      + "</div>";
+  }
+  if (pv.warn && pv.warn.length) {
+    html += '<div class="note-box"><b>有 ' + pv.warn.length + ' 行被跳过</b>'
+      + pv.warn.slice(0, 6).map(w => `<div class="muted">${esc(w)}</div>`).join("") + "</div>";
+  }
+  if (!all.length) { await confirmBox("没有需要导入的内容", html, "知道了"); return; }
+  html += '<p class="muted">写入前会自动备份当前映射表。</p>';
+  const ok = await confirmBox("确认导入 " + all.length + " 条？", html, "导入");
+  if (!ok) return;
+  busy = true;
+  try { const j = await api("/api/import/apply", {rows:all, mode:"merge"});
+        toast("导入完成，现在共 " + j.count + " 条"); lastSig = ""; }
+  catch (e) { toast(e.message, true); }
+  finally { busy = false; refresh(); }
+};
+
+$$(".tabs button").forEach(b => b.onclick = () => {
+  $$(".tabs button").forEach(x => x.classList.toggle("sel", x === b));
+  ["map","dev","imp","set"].forEach(t => $("#p-" + t).hidden = (t !== b.dataset.t));
+  if (b.dataset.t === "dev") renderDevices();
+  if (b.dataset.t === "set") {
+    $("#sKill").value = ST.config.kill_barcode || "";
+    const d = String(ST.config.key_delay);
+    const opt = [...$("#sDelay").options].find(o => parseFloat(o.value) === parseFloat(d));
+    $("#sDelay").value = opt ? opt.value : "0.002";
+  }
+});
+
+refresh();
+setInterval(refresh, 2500);
+</script>
+</body>
+</html>

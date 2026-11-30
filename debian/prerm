@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+case "$1" in
+  remove|deconfigure)
+    systemctl stop barcode-mapper.service >/dev/null 2>&1 || true
+    systemctl disable barcode-mapper.service >/dev/null 2>&1 || true
+    # 界面服务是普通用户起的, 顺手收掉
+    pkill -f /usr/lib/barcode-mapper/guiserver.py >/dev/null 2>&1 || true
+    ;;
+esac
+exit 0

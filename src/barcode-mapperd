@@ -1,0 +1,647 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+barcode-mapperd —— 条码映射守护进程
+
+扫码枪(HID键盘) --独占--> 本程序 --查映射表--> 虚拟键盘 --> 收银软件
+
+与 1.x 的区别:
+  * 配置全部放在 /var/lib/barcode-mapper/config.json, 不再改脚本
+  * 总开关是运行时状态, 关闭时自动释放设备(直通), 不需要停服务
+  * 设备列表热加载, 加扫码枪不用重启
+  * 写 status.json 供图形界面读取
+  * 记录最近扫描的原始条码, 方便界面上点一下就填进映射表
+"""
+
+import csv
+import json
+import os
+import select
+import signal
+import sys
+import time
+import traceback
+
+try:
+    from evdev import InputDevice, UInput, ecodes as e, list_devices
+except ImportError:
+    sys.stderr.write("缺少 evdev 库: sudo apt install python3-evdev\n")
+    sys.exit(1)
+
+DATA_DIR = os.environ.get("BARCODE_MAPPER_DATA", "/var/lib/barcode-mapper")
+CONFIG_F = os.path.join(DATA_DIR, "config.json")
+MAPPING_F = os.path.join(DATA_DIR, "mapping.csv")
+STATUS_F = os.path.join(DATA_DIR, "status.json")
+RECENT_F = os.path.join(DATA_DIR, "recent.json")
+
+VIRTUAL_NAME = "barcode-mapper-virtual-kbd"
+
+# 这些设备名无论如何都不接管, 防止误抓键盘/触摸屏/支付设备
+NEVER_GRAB = [
+    VIRTUAL_NAME.lower(),
+    "ilitek",            # 触摸屏
+    "mouse",             # 鼠标
+    "alipay",            # 支付宝刷脸
+    "power button", "sleep button", "video bus",
+    "hda ", "alsa",      # 声卡
+]
+
+DEFAULT_CONFIG = {
+    "enabled": True,
+    "devices": [],
+    "key_delay": 0.002,
+    "frame_timeout": 0.30,
+    "kill_barcode": "99900000000001",
+    "recent_limit": 40,
+}
+
+POLL_SEC = 0.5          # 配置/映射表检查间隔
+RESCAN_SEC = 5.0        # 设备热插拔重扫间隔
+
+
+def log(msg):
+    sys.stdout.write("%s  %s\n" % (time.strftime("%H:%M:%S"), msg))
+    sys.stdout.flush()
+
+
+def atomic_write(path, text):
+    """原子写入, 并把属主改回数据目录的属主,
+    这样 root 写过的文件, 普通用户的图形界面照样能改。"""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    try:
+        os.chmod(path, 0o664)
+    except OSError:
+        pass
+    try:
+        d = os.stat(os.path.dirname(path) or ".")
+        if os.geteuid() == 0:
+            os.chown(path, d.st_uid, d.st_gid)
+    except OSError:
+        pass
+
+
+# ---------------- 键码对照表 ----------------
+
+_PAIRS = [
+    (e.KEY_1, '1', '!'), (e.KEY_2, '2', '@'), (e.KEY_3, '3', '#'),
+    (e.KEY_4, '4', '$'), (e.KEY_5, '5', '%'), (e.KEY_6, '6', '^'),
+    (e.KEY_7, '7', '&'), (e.KEY_8, '8', '*'), (e.KEY_9, '9', '('),
+    (e.KEY_0, '0', ')'),
+    (e.KEY_MINUS, '-', '_'), (e.KEY_EQUAL, '=', '+'),
+    (e.KEY_LEFTBRACE, '[', '{'), (e.KEY_RIGHTBRACE, ']', '}'),
+    (e.KEY_BACKSLASH, '\\', '|'), (e.KEY_SEMICOLON, ';', ':'),
+    (e.KEY_APOSTROPHE, "'", '"'), (e.KEY_GRAVE, '`', '~'),
+    (e.KEY_COMMA, ',', '<'), (e.KEY_DOT, '.', '>'),
+    (e.KEY_SLASH, '/', '?'), (e.KEY_SPACE, ' ', ' '),
+]
+for _c in "abcdefghijklmnopqrstuvwxyz":
+    _PAIRS.append((getattr(e, "KEY_" + _c.upper()), _c, _c.upper()))
+
+_KP_PAIRS = [
+    (e.KEY_KP0, '0'), (e.KEY_KP1, '1'), (e.KEY_KP2, '2'), (e.KEY_KP3, '3'),
+    (e.KEY_KP4, '4'), (e.KEY_KP5, '5'), (e.KEY_KP6, '6'), (e.KEY_KP7, '7'),
+    (e.KEY_KP8, '8'), (e.KEY_KP9, '9'),
+    (e.KEY_KPMINUS, '-'), (e.KEY_KPPLUS, '+'), (e.KEY_KPDOT, '.'),
+    (e.KEY_KPSLASH, '/'), (e.KEY_KPASTERISK, '*'),
+]
+
+KEY2CHAR = {}
+CHAR2KEY = {}
+for _code, _lo, _hi in _PAIRS:
+    KEY2CHAR[(_code, False)] = _lo
+    KEY2CHAR[(_code, True)] = _hi
+    CHAR2KEY.setdefault(_lo, (_code, False))
+    CHAR2KEY.setdefault(_hi, (_code, True))
+for _code, _ch in _KP_PAIRS:
+    KEY2CHAR[(_code, False)] = _ch
+    KEY2CHAR[(_code, True)] = _ch
+
+SHIFT_KEYS = {e.KEY_LEFTSHIFT, e.KEY_RIGHTSHIFT}
+ENTER_KEYS = {e.KEY_ENTER, e.KEY_KPENTER}
+TAB_KEYS = {e.KEY_TAB}
+
+UINPUT_CAPS = {
+    e.EV_KEY: sorted(
+        {c for c, _, _ in _PAIRS} | {c for c, _ in _KP_PAIRS}
+        | SHIFT_KEYS | ENTER_KEYS | TAB_KEYS
+    )
+}
+
+
+# ---------------- 配置与映射表 ----------------
+
+class WatchedJson:
+    """带热重载的 json 配置"""
+
+    def __init__(self, path, default):
+        self.path = path
+        self.default = dict(default)
+        self.data = dict(default)
+        self.mtime = -1.0
+        self.load(force=True)
+
+    def load(self, force=False):
+        try:
+            mtime = os.path.getmtime(self.path)
+        except OSError:
+            if force:
+                log("配置不存在, 使用默认值: %s" % self.path)
+            return False
+        if not force and mtime == self.mtime:
+            return False
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                raw = json.load(f)
+            if not isinstance(raw, dict):
+                raise ValueError("配置格式不是对象")
+        except Exception as ex:
+            log("配置读取失败, 沿用旧值: %s" % ex)
+            self.mtime = mtime
+            return False
+        merged = dict(self.default)
+        merged.update(raw)
+        changed = merged != self.data
+        self.data = merged
+        self.mtime = mtime
+        return changed
+
+    def save(self):
+        atomic_write(self.path, json.dumps(self.data, ensure_ascii=False, indent=2))
+        try:
+            self.mtime = os.path.getmtime(self.path)
+        except OSError:
+            pass
+
+    def get(self, key):
+        v = self.data.get(key, self.default.get(key))
+        return v
+
+
+class Mapping:
+    def __init__(self, path):
+        self.path = path
+        self.table = {}
+        self.mtime = -1.0
+        self.load(force=True)
+
+    def load(self, force=False):
+        try:
+            mtime = os.path.getmtime(self.path)
+        except OSError:
+            if force:
+                log("映射表不存在, 全部原样透传")
+            return
+        if not force and mtime == self.mtime:
+            return
+        table = {}
+        try:
+            with open(self.path, newline="", encoding="utf-8-sig") as f:
+                for row in csv.reader(f):
+                    if not row or len(row) < 2:
+                        continue
+                    src, dst = row[0].strip(), row[1].strip()
+                    if not src or src.startswith("#") or src == "原条码":
+                        continue
+                    table[src] = dst
+        except Exception as ex:
+            log("映射表读取失败, 沿用旧表: %s" % ex)
+            return
+        self.table = table
+        self.mtime = mtime
+        log("映射表已加载: %d 条" % len(table))
+
+    def get(self, code):
+        return self.table.get(code)
+
+
+# ---------------- 设备状态 ----------------
+
+# 人手打字和扫码枪的区别: 扫码枪一整串在几十毫秒内发完,
+# 人再快每个键也要 100ms 以上。连续几次像人打字就自动放开, 防止误抓真键盘。
+HUMAN_GAP = 0.12
+HUMAN_STRIKES = 3
+
+
+class ScannerState:
+    def __init__(self, dev):
+        self.dev = dev
+        self.buf = []
+        self.shift = 0
+        self.last_ts = 0.0
+        self.gaps = []
+        self.strikes = 0
+        self.grabbed = False
+
+    def clear(self):
+        self.buf = []
+        self.shift = 0
+        self.gaps = []
+
+
+# ---------------- 主程序 ----------------
+
+class Daemon:
+    def __init__(self):
+        self.cfg = WatchedJson(CONFIG_F, DEFAULT_CONFIG)
+        self.mapping = Mapping(MAPPING_F)
+        self.states = {}
+        self.paused = set()      # 被自动放开的设备名
+        self.ui = None
+        self.running = True
+        self.last_rescan = 0.0
+        self.last_status = 0.0
+        self.recent = []
+        self.started_at = time.time()
+        self.last_error = ""
+        self._load_recent()
+
+    # ---- recent ----
+
+    def _load_recent(self):
+        try:
+            with open(RECENT_F, encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, list):
+                self.recent = data[: int(self.cfg.get("recent_limit"))]
+        except Exception:
+            self.recent = []
+
+    def _push_recent(self, code, dev_name, mapped_to):
+        item = {
+            "code": code,
+            "dev": dev_name,
+            "to": mapped_to or "",
+            "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        self.recent = [item] + [r for r in self.recent if r.get("code") != code]
+        limit = int(self.cfg.get("recent_limit") or 40)
+        self.recent = self.recent[:limit]
+        try:
+            atomic_write(RECENT_F, json.dumps(self.recent, ensure_ascii=False))
+        except Exception:
+            pass
+
+    # ---- 设备 ----
+
+    def _blocked(self, name):
+        low = (name or "").lower()
+        return any(b in low for b in NEVER_GRAB)
+
+    def _wanted(self, name):
+        if self._blocked(name):
+            return False
+        low = (name or "").lower()
+        for t in self.cfg.get("devices") or []:
+            t = (t or "").strip().lower()
+            if t and t in low:
+                return True
+        return False
+
+    def rescan(self):
+        want_grab = bool(self.cfg.get("enabled"))
+        opened = {s.dev.path for s in self.states.values()}
+
+        for path in list_devices():
+            if path in opened:
+                continue
+            try:
+                dev = InputDevice(path)
+            except OSError:
+                continue
+            if not self._wanted(dev.name):
+                dev.close()
+                continue
+            st = ScannerState(dev)
+            self.states[dev.fd] = st
+            log("发现设备: %s  [%s]" % (dev.name, path))
+            if want_grab:
+                self._grab(st)
+
+        # 配置里被去掉的设备要放开
+        for fd in list(self.states):
+            st = self.states.get(fd)
+            if st and not self._wanted(st.dev.name):
+                log("配置已移除: %s" % st.dev.name)
+                self.drop(fd)
+
+    def _grab(self, st):
+        if st.grabbed or st.dev.name in self.paused:
+            return
+        try:
+            st.dev.grab()
+            st.grabbed = True
+            # 清掉独占生效前残留的半截按键
+            time.sleep(0.2)
+            try:
+                while st.dev.read_one() is not None:
+                    pass
+            except (OSError, BlockingIOError):
+                pass
+            log("已接管: %s" % st.dev.name)
+        except OSError as ex:
+            self.last_error = "独占失败 %s: %s" % (st.dev.name, ex)
+            log(self.last_error)
+
+    def _ungrab(self, st):
+        if not st.grabbed:
+            return
+        try:
+            st.dev.ungrab()
+        except Exception:
+            pass
+        st.grabbed = False
+        st.clear()
+        log("已放开: %s" % st.dev.name)
+
+    def drop(self, fd):
+        st = self.states.pop(fd, None)
+        if not st:
+            return
+        self._ungrab(st)
+        try:
+            st.dev.close()
+        except Exception:
+            pass
+
+    def release_all(self):
+        for fd in list(self.states):
+            self.drop(fd)
+
+    def apply_enabled(self):
+        """总开关变化时, 抓取或放开所有设备"""
+        want = bool(self.cfg.get("enabled"))
+        for st in list(self.states.values()):
+            if want:
+                self._grab(st)
+            else:
+                self._ungrab(st)
+        log("总开关: %s" % ("开 (映射生效)" if want else "关 (扫码枪直通)"))
+
+    # ---- 输出 ----
+
+    def emit(self, text, enter_key):
+        if not self.ui:
+            return
+        delay = float(self.cfg.get("key_delay") or 0.0)
+        for ch in text:
+            item = CHAR2KEY.get(ch)
+            if item is None:
+                log("字符无法输出, 跳过: %r" % ch)
+                continue
+            code, need_shift = item
+            if need_shift:
+                self.ui.write(e.EV_KEY, e.KEY_LEFTSHIFT, 1)
+            self.ui.write(e.EV_KEY, code, 1)
+            self.ui.syn()
+            self.ui.write(e.EV_KEY, code, 0)
+            if need_shift:
+                self.ui.write(e.EV_KEY, e.KEY_LEFTSHIFT, 0)
+            self.ui.syn()
+            if delay > 0:
+                time.sleep(delay)
+        if enter_key is not None:
+            self.ui.write(e.EV_KEY, enter_key, 1)
+            self.ui.syn()
+            self.ui.write(e.EV_KEY, enter_key, 0)
+            self.ui.syn()
+
+    # ---- 一帧结束 ----
+
+    def _check_human(self, st, raw, gaps):
+        """像人在打字就记一次; 连续几次就放开这个设备, 防止误抓真键盘"""
+        if len(raw) < 4 or not gaps:
+            return False
+        avg = sum(gaps) / len(gaps)
+        if avg > HUMAN_GAP:
+            st.strikes += 1
+        else:
+            st.strikes = 0
+            return False
+        if st.strikes < HUMAN_STRIKES:
+            return False
+        self.paused.add(st.dev.name)
+        self._ungrab(st)
+        self.last_error = ("「%s」输入节奏像人在打字(不像扫码枪), 已自动放开。"
+                           "如果确实是扫码枪, 到界面重新勾选一次即可。" % st.dev.name)
+        log(self.last_error)
+        self.write_status(force=True)
+        return True
+
+    def finish(self, st, enter_key):
+        raw = "".join(st.buf)
+        gaps = list(st.gaps)
+        st.clear()
+        if not raw:
+            return
+        if st.grabbed and self._check_human(st, raw, gaps):
+            return
+
+        kill = (self.cfg.get("kill_barcode") or "").strip()
+        if kill and raw == kill:
+            log("收到停用条码, 总开关转为关闭 (扫码枪直通)")
+            self.cfg.data["enabled"] = False
+            try:
+                self.cfg.save()
+            except Exception as ex:
+                log("写配置失败: %s" % ex)
+            self.apply_enabled()
+            self.write_status(force=True)
+            return
+
+        new = self.mapping.get(raw)
+        self._push_recent(raw, st.dev.name, new)
+
+        if not st.grabbed:
+            # 开关关闭时只记录, 原始按键自己直通, 不能再输出一遍
+            return
+
+        if new is None:
+            log("透传  %s" % raw)
+            self.emit(raw, enter_key)
+        else:
+            log("映射  %s -> %s" % (raw, new))
+            self.emit(new, enter_key)
+
+    def handle(self, st, ev):
+        if ev.type != e.EV_KEY:
+            return
+        code, val = ev.code, ev.value
+
+        if code in SHIFT_KEYS:
+            if val == 1:
+                st.shift += 1
+            elif val == 0:
+                st.shift = max(0, st.shift - 1)
+            return
+        if val != 1:
+            return
+
+        now = time.time()
+        prev, st.last_ts = st.last_ts, now
+
+        if code in ENTER_KEYS or code in TAB_KEYS:
+            self.finish(st, code)
+            return
+
+        ch = KEY2CHAR.get((code, st.shift > 0))
+        if ch is None:
+            return
+        if st.buf and prev:
+            st.gaps.append(now - prev)
+        st.buf.append(ch)
+
+    # ---- 状态上报 ----
+
+    def write_status(self, force=False):
+        now = time.time()
+        if not force and now - self.last_status < 1.0:
+            return
+        self.last_status = now
+        devs = []
+        for st in self.states.values():
+            devs.append({
+                "name": st.dev.name,
+                "path": st.dev.path,
+                "grabbed": st.grabbed,
+            })
+        devs.sort(key=lambda d: d["name"])
+        status = {
+            "pid": os.getpid(),
+            "enabled": bool(self.cfg.get("enabled")),
+            "devices": devs,
+            "device_count": len(devs),
+            "mapping_count": len(self.mapping.table),
+            "started_at": time.strftime("%Y-%m-%d %H:%M:%S",
+                                        time.localtime(self.started_at)),
+            "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "paused": sorted(self.paused),
+            "last_error": self.last_error,
+            "version": "2.0.0",
+        }
+        try:
+            atomic_write(STATUS_F, json.dumps(status, ensure_ascii=False, indent=2))
+        except Exception:
+            pass
+
+    # ---- 主循环 ----
+
+    def run(self):
+        self.ui = UInput(UINPUT_CAPS, name=VIRTUAL_NAME)
+        log("虚拟键盘已创建: %s" % VIRTUAL_NAME)
+        time.sleep(0.3)
+
+        if not self.cfg.get("devices"):
+            log("配置里还没有扫码枪, 请打开图形界面添加")
+
+        self.rescan()
+        self.apply_enabled()
+        self.write_status(force=True)
+
+        last_poll = 0.0
+        while self.running:
+            now = time.time()
+
+            if now - last_poll > POLL_SEC:
+                last_poll = now
+                was_enabled = bool(self.cfg.get("enabled"))
+                was_devices = list(self.cfg.get("devices") or [])
+                if self.cfg.load():
+                    if list(self.cfg.get("devices") or []) != was_devices:
+                        if self.paused:
+                            log("设备列表已更新, 解除自动暂停")
+                            self.paused.clear()
+                            self.last_error = ""
+                    if bool(self.cfg.get("enabled")) != was_enabled:
+                        self.apply_enabled()
+                    self.rescan()
+                self.mapping.load()
+                self.write_status()
+
+            if now - self.last_rescan > RESCAN_SEC:
+                self.last_rescan = now
+                self.rescan()
+
+            fds = list(self.states.keys())
+            if fds:
+                try:
+                    r, _, _ = select.select(fds, [], [], 0.2)
+                except (OSError, ValueError):
+                    for fd in fds:
+                        if fd in self.states:
+                            try:
+                                os.fstat(fd)
+                            except OSError:
+                                self.drop(fd)
+                    continue
+            else:
+                r = []
+                time.sleep(0.2)
+
+            for fd in r:
+                st = self.states.get(fd)
+                if st is None:
+                    continue
+                try:
+                    events = list(st.dev.read())
+                except (OSError, IOError):
+                    log("设备断开: %s" % st.dev.name)
+                    self.drop(fd)
+                    continue
+                for ev in events:
+                    self.handle(st, ev)
+
+            timeout = float(self.cfg.get("frame_timeout") or 0.3)
+            for st in list(self.states.values()):
+                if st.buf and (time.time() - st.last_ts) > timeout:
+                    log("超时结束一帧(未收到回车): %s" % "".join(st.buf))
+                    self.finish(st, None)
+
+        return 0
+
+
+def main():
+    if os.geteuid() != 0:
+        sys.stderr.write("需要 root 权限运行 (由 systemd 启动)\n")
+        return 1
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+    except OSError:
+        pass
+
+    app = Daemon()
+
+    def on_signal(signum, frame):
+        log("收到信号 %s, 正在释放设备..." % signum)
+        app.running = False
+
+    signal.signal(signal.SIGTERM, on_signal)
+    signal.signal(signal.SIGINT, on_signal)
+
+    try:
+        return app.run()
+    except Exception:
+        traceback.print_exc()
+        return 1
+    finally:
+        app.release_all()
+        if app.ui:
+            try:
+                app.ui.close()
+            except Exception:
+                pass
+        try:
+            app.last_error = "守护进程已退出"
+            app.states = {}
+            app.write_status(force=True)
+        except Exception:
+            pass
+        log("已退出, 扫码枪恢复直通")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

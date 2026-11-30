@@ -1,0 +1,96 @@
+#!/bin/sh
+set -e
+
+DATA=/var/lib/barcode-mapper
+OLD=/opt/barcode-mapper
+OLDUNIT=/etc/systemd/system/barcode-mapper.service
+
+case "$1" in
+  configure)
+    # ---------- 1. 用户与目录 ----------
+    OWNER=""
+    if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ] \
+       && id "$SUDO_USER" >/dev/null 2>&1; then
+        OWNER="$SUDO_USER"
+    fi
+    if [ -z "$OWNER" ]; then
+        OWNER=$(awk -F: '$3>=1000 && $3<65534 && $7!~/(nologin|false)$/{print $1; exit}' \
+                /etc/passwd 2>/dev/null || true)
+    fi
+    [ -n "$OWNER" ] || OWNER=root
+
+    mkdir -p "$DATA"
+    chown "$OWNER":"$OWNER" "$DATA" 2>/dev/null || true
+    chmod 0775 "$DATA"
+
+    # ---------- 2. 顶掉 1.x 的旧服务 ----------
+    # /etc 下的 unit 会盖住 /lib 下的同名 unit, 必须先挪走
+    if [ -f "$OLDUNIT" ] && grep -q "$OLD" "$OLDUNIT" 2>/dev/null; then
+        echo "检测到旧版 barcode-mapper 服务，正在接管…"
+        systemctl stop barcode-mapper.service >/dev/null 2>&1 || true
+        systemctl disable barcode-mapper.service >/dev/null 2>&1 || true
+        mv -f "$OLDUNIT" "${OLDUNIT}.v1-backup" 2>/dev/null || true
+    fi
+
+    # ---------- 3. 迁移旧数据 ----------
+    if [ ! -f "$DATA/mapping.csv" ] && [ -f "$OLD/mapping.csv" ]; then
+        cp -f "$OLD/mapping.csv" "$DATA/mapping.csv" 2>/dev/null \
+            && echo "已导入旧版映射表: $OLD/mapping.csv"
+    fi
+    [ -f "$DATA/mapping.csv" ] || printf '原条码,新条码,备注\n' > "$DATA/mapping.csv"
+
+    if [ ! -f "$DATA/config.json" ]; then
+        DEVJSON='[]'
+        if [ -f "$OLD/barcode_mapper.py" ]; then
+            DEVJSON=$(python3 - "$OLD/barcode_mapper.py" <<'PYEOF' 2>/dev/null || echo '[]'
+import json, re, sys
+try:
+    src = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+    m = re.search(r"DEVICE_NAMES\s*=\s*\[(.*?)\]", src, re.S)
+    names = re.findall(r'"([^"]+)"|\'([^\']+)\'', m.group(1)) if m else []
+    out = [a or b for a, b in names]
+    print(json.dumps([n for n in out if n.strip()], ensure_ascii=False))
+except Exception:
+    print("[]")
+PYEOF
+)
+            [ "$DEVJSON" != "[]" ] && echo "已导入旧版扫码枪设置: $DEVJSON"
+        fi
+        cat > "$DATA/config.json" <<EOF
+{
+  "enabled": true,
+  "devices": $DEVJSON,
+  "key_delay": 0.002,
+  "frame_timeout": 0.3,
+  "kill_barcode": "99900000000001",
+  "recent_limit": 40
+}
+EOF
+    fi
+
+    for f in mapping.csv config.json; do
+        [ -f "$DATA/$f" ] || continue
+        chown "$OWNER":"$OWNER" "$DATA/$f" 2>/dev/null || true
+        chmod 0664 "$DATA/$f"
+    done
+
+    # ---------- 4. 启动服务 ----------
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    systemctl enable barcode-mapper.service >/dev/null 2>&1 || true
+    systemctl restart barcode-mapper.service >/dev/null 2>&1 || true
+
+    # ---------- 5. 桌面集成 ----------
+    update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+    gtk-update-icon-cache -qf /usr/share/icons/hicolor >/dev/null 2>&1 || true
+
+    echo ""
+    echo "安装完成。在「应用程序菜单 → 附件/办公」里找「条码映射管理」，"
+    echo "或在终端执行 barcode-mapper-gui 打开界面。"
+    echo ""
+    ;;
+
+  abort-upgrade|abort-remove|abort-deconfigure)
+    ;;
+esac
+
+exit 0

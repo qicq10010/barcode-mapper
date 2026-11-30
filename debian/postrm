@@ -1,0 +1,21 @@
+#!/bin/sh
+set -e
+DATA=/var/lib/barcode-mapper
+case "$1" in
+  remove)
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+    ;;
+  purge)
+    # 不直接删数据: 映射表可能是几百条人工录入的, 搬到备份目录
+    if [ -d "$DATA" ]; then
+      BK="/var/backups/barcode-mapper-$(date +%Y%m%d-%H%M%S)"
+      mkdir -p "$BK" 2>/dev/null || true
+      cp -a "$DATA"/mapping.csv "$DATA"/config.json "$BK"/ 2>/dev/null || true
+      rm -rf "$DATA"
+      echo "映射表已备份到 $BK"
+    fi
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    ;;
+esac
+exit 0

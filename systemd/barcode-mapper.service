@@ -1,0 +1,24 @@
+[Unit]
+Description=Barcode Mapper (扫码枪条码映射)
+Documentation=file:///usr/share/doc/barcode-mapper/README.md
+After=multi-user.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/barcode-mapperd
+Restart=always
+RestartSec=2
+StartLimitIntervalSec=0
+StandardOutput=journal
+StandardError=journal
+# 只需要输入设备权限, 其余收紧
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ReadWritePaths=-/var/lib/barcode-mapper
+
+[Install]
+WantedBy=multi-user.target
