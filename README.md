@@ -58,8 +58,17 @@ HID 键盘模式的扫码枪，本质上就是一个打字飞快的键盘。本�
 从 [Releases](../../releases) 下载 `.deb`：
 
 ```bash
-sudo apt install ./barcode-mapper_2.2.0_all.deb
+sudo dpkg -i barcode-mapper_2.3.0_all.deb
 ```
+
+不是 Debian / Ubuntu 系的，下载 `.tar.gz`：
+
+```bash
+tar xzf barcode-mapper-2.3.0-linux.tar.gz
+sudo sh barcode-mapper-2.3.0/install.sh
+```
+
+装完不确定这台机器能不能用，跑 `sudo barcode-mapperd --check`。
 
 然后在**应用程序菜单**里打开「条码映射管理」，或者终端执行 `barcode-mapper-gui`。
 
@@ -75,9 +84,10 @@ cd barcode-mapper
 
 | | |
 |---|---|
-| 系统 | Debian / Ubuntu 系，带 systemd |
-| 验证过 | Xubuntu 22.04（amd64） |
-| 依赖包 | `python3`（≥3.8）、`python3-evdev`；导入 `.xlsx` 需要 `python3-openpyxl` |
+| 系统 | 带 Python 3.4 以上的桌面 Linux，内核支持 uinput；断网也能装 |
+| 安装测试过 | Ubuntu 14.04 / 16.04 / 18.04 / 22.04 |
+| 应该能用、没实测 | Debian 8+、Mint、Deepin、UOS、麒麟、CentOS/Fedora、openSUSE、Arch |
+| 依赖包 | 没有 |
 | 扫码枪 | USB HID 键盘模式（绝大多数扫码枪的出厂默认） |
 | 浏览器 | 随意，界面是本地网页，Firefox / Chromium 都行 |
 
@@ -168,7 +178,7 @@ barcode-mapper-gui                       # 打开界面
 - **扫码枪兼容性反馈**——型号、厂商、能不能用
 - **Ubuntu 22.04 以外的发行版**测试报告
 
-尽量不要引入新依赖：守护进程只用到 `evdev`，界面是 Python 标准库加一个 HTML 文件，
+尽量不要引入新依赖：守护进程和界面都只用 Python 标准库（兼容 3.4），界面是一个 HTML 文件（ES2015 语法），
 这是有意为之——它跑在没人愿意半夜去调试的机器上。
 
 ## 致谢

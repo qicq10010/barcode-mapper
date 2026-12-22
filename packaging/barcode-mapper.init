@@ -1,0 +1,49 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          barcode-mapper
+# Required-Start:    $local_fs $remote_fs
+# Required-Stop:     $local_fs $remote_fs
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: Barcode scanner remapping daemon
+### END INIT INFO
+# chkconfig: 2345 90 10
+# description: Barcode scanner remapping daemon
+# 给没有 systemd 的老系统用
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+BIN=/usr/bin/barcode-mapperd
+PID=/var/run/barcode-mapper.pid
+LOG=/var/log/barcode-mapper.log
+
+running() { [ -f "$PID" ] && kill -0 "$(cat "$PID")" 2>/dev/null; }
+
+start() {
+    running && { echo "barcode-mapper already running"; return 0; }
+    # 看门狗: 程序意外退出 2 秒后重启; 收到 TERM 时先让程序释放扫码枪
+    setsid sh -c '
+        trap "kill \$C 2>/dev/null; wait \$C; exit 0" TERM INT
+        while :; do "$1" >"$2" 2>&1 & C=$!; wait $C; sleep 2 & C=$!; wait $C; done
+    ' barcode-mapper-watch "$BIN" "$LOG" </dev/null >/dev/null 2>&1 &
+    echo $! > "$PID"
+    echo "barcode-mapper started"
+}
+
+stop() {
+    if running; then
+        P=$(cat "$PID"); kill "$P" 2>/dev/null
+        i=0
+        while kill -0 "$P" 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+    fi
+    rm -f "$PID"
+    echo "barcode-mapper stopped"
+}
+
+case "$1" in
+    start) start ;;
+    stop) stop ;;
+    restart|force-reload) stop; start ;;
+    status) if running; then echo running; else echo stopped; exit 3; fi ;;
+    *) echo "Usage: $0 {start|stop|restart|status}"; exit 1 ;;
+esac

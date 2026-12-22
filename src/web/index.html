@@ -173,7 +173,7 @@ td.act{text-align:right}
 #toast.bad{background:var(--off)}
 
 .diag{
-  position:fixed;inset:0;background:rgba(18,24,33,.5);display:flex;
+  position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(18,24,33,.5);display:flex;
   align-items:center;justify-content:center;padding:18px;z-index:40;
 }
 .diag[hidden]{display:none}
@@ -188,6 +188,10 @@ td.act{text-align:right}
 .ftr{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
 .muted{color:var(--dim);font-size:13.5px}
 code{background:#eef1f4;padding:1px 6px;border-radius:4px;font-size:13.5px}
+.nogap .row>*,.nogap .tabs>*,.nogap .chips>*,.nogap .ftr>*,.nogap .stat>*{margin:0 10px 8px 0}
+.nogap .tabs>*{margin-bottom:0}
+.nogap .master>*,.nogap .dev>*{margin-right:14px}
+.nogap label.fld>input,.nogap label.fld>select{margin-top:5px}
 @media(max-width:620px){
   .wrap{padding:10px}
   .panel{padding:15px;border-radius:12px}
@@ -287,7 +291,7 @@ code{background:#eef1f4;padding:1px 6px;border-radius:4px;font-size:13.5px}
       <b data-i18n="impFmtHead"></b>
       <span data-i18n="impFmtBody"></span>
       <ul>
-        <li><span data-i18n="impLi1a"></span> <code>.csv</code><span data-i18n="impSep"></span><code>.txt</code><span id="xlsxYes"><span data-i18n="impSep"></span><code>.xlsx</code></span></li>
+        <li><span data-i18n="impLi1a"></span> <code>.xlsx</code><span data-i18n="impSep"></span><code>.csv</code><span data-i18n="impSep"></span><code>.txt</code></li>
         <li data-i18n="impLi2"></li>
         <li data-i18n="impLi3"></li>
       </ul>
@@ -452,7 +456,7 @@ zh: {
   eNothing:"没有可导入的数据", eTooBig:"文件太大", eBadJson:"请求格式错误",
   eDevBlocked:"这个设备不能接管：{0}", eDevShort:"设备名太短，可能误抓其它设备：{0}",
   eNan:"{0} 不是数字", eKillBad:"停用条码含非法字符",
-  eNoOpenpyxl:"这台机器没装 Excel 支持库（python3-openpyxl）。请在 Excel/WPS 里另存为 CSV 再导入。",
+  eBadXlsx:"这个 Excel 文件读不出来。如果是旧版 .xls 或加了密码，请另存为 .xlsx 或 CSV 再导入。",
   eBadEncoding:"文件编码无法识别", eServer:"后台出错了",
   dGrabFail:"「{0}」独占失败，可能被别的程序占着。",
   dHuman:"「{0}」输入节奏像人在打字（不像扫码枪），已自动放开。如果确实是扫码枪，到「扫码枪」页重新勾选一次即可。",
@@ -560,7 +564,7 @@ en: {
   eDevBlocked:"This device cannot be taken over: {0}",
   eDevShort:"Device name too short — it could match other devices: {0}",
   eNan:"{0} is not a number", eKillBad:"The kill barcode contains invalid characters",
-  eNoOpenpyxl:"Excel support (python3-openpyxl) is not installed on this machine. Save the file as CSV and import that instead.",
+  eBadXlsx:"Could not read this Excel file. If it is an old .xls or password-protected, save it as .xlsx or CSV and try again.",
   eBadEncoding:"Could not determine the file encoding", eServer:"Server error",
   dGrabFail:"Could not take exclusive control of \"{0}\" — another process may be holding it.",
   dHuman:"\"{0}\" was released automatically: its typing speed looks human, not like a scanner. If it really is a scanner, tick it again on the Scanners tab.",
@@ -593,7 +597,7 @@ function errText(code, fallback) {
     same:"eSame", none_sel:"eNoneSel", read_fail:"eReadFail", no_rows:"eNoRows",
     nothing:"eNothing", too_big:"eTooBig", bad_json:"eBadJson",
     dev_blocked:"eDevBlocked", dev_short:"eDevShort", nan:"eNan",
-    kill_bad:"eKillBad", no_openpyxl:"eNoOpenpyxl", bad_encoding:"eBadEncoding",
+    kill_bad:"eKillBad", bad_xlsx:"eBadXlsx", bad_encoding:"eBadEncoding",
     no_change:"eNoChange", bulk_same:"eBulkSame",
     server:"eServer",
   };
@@ -611,6 +615,22 @@ function daemonErr(st) {
 
 /* ==================== 工具 ==================== */
 
+/* 老收银机上的 Firefox / Chromium 不认 async/await, 认 generator。
+   run(function* () { const x = yield promise; ... }) 等价于 async 函数。
+   本文件只用 ES2015 语法, 请保持。 / Keep this file ES2015-only. */
+function run(gen) {
+  return new Promise((resolve, reject) => {
+    const it = gen();
+    const step = (method, arg) => {
+      let r;
+      try { r = it[method](arg); } catch (e) { reject(e); return; }
+      if (r.done) resolve(r.value);
+      else Promise.resolve(r.value).then(v => step("next", v), e => step("throw", e));
+    };
+    step("next");
+  });
+}
+
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,
@@ -622,6 +642,26 @@ let lastSig = "";
 let selected = new Set();
 let busy = false;
 
+function readFile(f) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error(t("eReadFail")));
+    r.readAsArrayBuffer(f);
+  });
+}
+
+/* 老浏览器的 flex 不支持 gap, 按钮会挤在一起, 退回用 margin */
+(function () {
+  const d = document.createElement("div");
+  d.style.cssText = "display:flex;flex-direction:column;row-gap:1px;position:absolute";
+  d.appendChild(document.createElement("div"));
+  d.appendChild(document.createElement("div"));
+  document.body.appendChild(d);
+  if (d.scrollHeight !== 1) document.documentElement.classList.add("nogap");
+  document.body.removeChild(d);
+})();
+
 function toast(msg, bad) {
   const el = $("#toast");
   el.textContent = msg;
@@ -630,7 +670,7 @@ function toast(msg, bad) {
   el._h = setTimeout(() => el.className = "", bad ? 4200 : 2200);
 }
 
-async function api(path, body) {
+function api(path, body) { return run(function* () {
   const opt = {headers:{"X-Token":TOKEN}};
   if (body !== undefined) {
     opt.method = "POST";
@@ -638,12 +678,12 @@ async function api(path, body) {
     opt.body = JSON.stringify(body);
   }
   let r, j;
-  try { r = await fetch(path, opt); } catch (e) { throw new Error(t("eNet")); }
-  try { j = await r.json(); } catch (e) { throw new Error(t("eResp", r.status)); }
+  try { r = yield fetch(path, opt); } catch (e) { throw new Error(t("eNet")); }
+  try { j = yield r.json(); } catch (e) { throw new Error(t("eResp", r.status)); }
   if (!r.ok || j.ok === false)
     throw new Error(errText(j.code, j.error || t("eGeneric", r.status)));
   return j;
-}
+}); }
 
 function confirmBox(title, html, yesLabel) {
   return new Promise(res => {
@@ -786,14 +826,14 @@ function renderDevices() {
       </div></label>`;
   }).join("") || '<div class="empty">' + esc(t("devEmpty")) + '</div>';
 
-  $$("#devs input[type=checkbox]").forEach(c => c.onchange = async () => {
+  $$("#devs input[type=checkbox]").forEach(c => c.onchange = () => run(function* () {
     if (!c.checked) return;
     const d = ST.devices.find(x => x.name === c.dataset.n);
     if (!d || !d.risky) return;
-    const ok = await confirmBox(t("riskyTitle"),
+    const ok = yield confirmBox(t("riskyTitle"),
       `<p><b>${esc(d.name)}</b></p>` + t("riskyBody"), t("riskyYes"));
     if (!ok) { c.checked = false; c.closest(".dev").classList.remove("sel"); }
-  });
+  }));
 }
 
 function fillSettings() {
@@ -823,10 +863,10 @@ function clearForm() {
 
 /* ==================== 刷新 ==================== */
 
-async function refresh() {
+function refresh() { return run(function* () {
   if (busy) return;
   try {
-    ST = await api("/api/state");
+    ST = yield api("/api/state");
     renderMaster();
     renderRecent();
     const sig = JSON.stringify(ST.mappings);
@@ -835,37 +875,36 @@ async function refresh() {
       updateDelBtn(); renderTable();
     }
     if (!$("#p-dev").hidden) renderDevices();
-    $("#xlsxYes").hidden = !ST.has_xlsx;
   } catch (e) {
     $("#svcPill").className = "pill bad";
     $("#svcPill").textContent = t("pillLost");
     $("#mStat").textContent = e.message;
   }
-}
+}); }
 
 /* ==================== 事件 ==================== */
 
-$("#sw").onclick = async () => {
+$("#sw").onclick = () => run(function* () {
   const next = !ST.config.enabled;
-  if (!next && !await confirmBox(t("offTitle"), t("offBody"), t("offYes"))) return;
+  if (!next && !(yield confirmBox(t("offTitle"), t("offBody"), t("offYes")))) return;
   busy = true;
-  try { await api("/api/toggle", {enabled: next}); ST.config.enabled = next;
+  try { yield api("/api/toggle", {enabled: next}); ST.config.enabled = next;
         renderMaster(); toast(next ? t("tOn") : t("tOff")); }
   catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
-};
+});
 
-$("#bSave").onclick = async () => {
+$("#bSave").onclick = () => run(function* () {
   const src = $("#fSrc").value.trim(), dst = $("#fDst").value.trim();
   if (!src || !dst) return toast(t("eNeedBoth"), true);
   busy = true;
   try {
-    await api("/api/mapping/save", {src, dst, note:$("#fNote").value.trim(), old_src:editing});
+    yield api("/api/mapping/save", {src, dst, note:$("#fNote").value.trim(), old_src:editing});
     toast(editing ? t("tEdited") : t("tAdded", src, dst));
     clearForm(); lastSig = "";
   } catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
-};
+});
 $("#bClear").onclick = clearForm;
 $("#fNote").onkeydown = e => { if (e.key === "Enter") $("#bSave").click(); };
 $("#fDst").onkeydown = e => { if (e.key === "Enter") $("#fNote").focus(); };
@@ -878,18 +917,18 @@ $("#chkAll").onchange = e => {
   renderTable(); updateDelBtn();
 };
 
-$("#bDel").onclick = async () => {
+$("#bDel").onclick = () => run(function* () {
   const n = selected.size;
   if (!n) return;
-  if (!await confirmBox(t("delTitle", n), t("delBody"), t("delYes"))) return;
+  if (!(yield confirmBox(t("delTitle", n), t("delBody"), t("delYes")))) return;
   busy = true;
-  try { const j = await api("/api/mapping/delete", {srcs:[...selected]});
+  try { const j = yield api("/api/mapping/delete", {srcs:[...selected]});
         toast(t("tDeleted", j.removed)); selected.clear(); lastSig = ""; }
   catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
-};
+});
 
-$("#bBulk").onclick = async () => {
+$("#bBulk").onclick = () => run(function* () {
   const srcs = [...selected];
   if (!srcs.length) return;
   const rows = srcs.map(s => ST.mappings.find(r => r.src === s)).filter(Boolean);
@@ -938,7 +977,7 @@ $("#bBulk").onclick = async () => {
   $("#bkClear").onchange = () => { if ($("#bkClear").checked) $("#bkNote").value = ""; draw(); };
   $("#bkDst").focus();
 
-  const ok = await new Promise(res => {
+  const ok = yield new Promise(res => {
     const done = v => { $("#diag").hidden = true; res(v); };
     $("#dYes").onclick = () => done(true);
     $("#dNo").onclick = () => done(false);
@@ -956,17 +995,17 @@ $("#bBulk").onclick = async () => {
 
   busy = true;
   try {
-    const j = await api("/api/mapping/bulk", payload);
+    const j = yield api("/api/mapping/bulk", payload);
     toast(j.changed ? t("tBulkDone", j.changed) : t("tBulkNone"), !j.changed);
     selected.clear(); lastSig = "";
   } catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
-};
+});
 
-$("#bExport").onclick = async () => {
+$("#bExport").onclick = () => run(function* () {
   try {
-    const r = await fetch("/api/export", {headers:{"X-Token":TOKEN}});
-    const blob = await r.blob();
+    const r = yield fetch("/api/export", {headers:{"X-Token":TOKEN}});
+    const blob = yield r.blob();
     const url = URL.createObjectURL(blob);
     const l = document.createElement("a");
     l.href = url;
@@ -975,41 +1014,41 @@ $("#bExport").onclick = async () => {
     setTimeout(() => URL.revokeObjectURL(url), 3000);
     toast(t("tExported"));
   } catch (e) { toast(t("tExportFail"), true); }
-};
+});
 
-$("#bDev").onclick = async () => {
+$("#bDev").onclick = () => run(function* () {
   const names = $$("#devs input[type=checkbox]:checked").map(c => c.dataset.n);
   busy = true;
-  try { await api("/api/devices", {devices:names});
+  try { yield api("/api/devices", {devices:names});
         toast(names.length ? t("tDevSaved", names.length) : t("tDevNone")); }
   catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
-};
+});
 
-$("#bKill").onclick = async () => {
+$("#bKill").onclick = () => run(function* () {
   busy = true;
-  try { await api("/api/settings", {kill_barcode:$("#sKill").value.trim()}); toast(t("tSaved")); }
+  try { yield api("/api/settings", {kill_barcode:$("#sKill").value.trim()}); toast(t("tSaved")); }
   catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
-};
-$("#bDelay").onclick = async () => {
+});
+$("#bDelay").onclick = () => run(function* () {
   busy = true;
-  try { await api("/api/settings", {key_delay:parseFloat($("#sDelay").value)}); toast(t("tSaved")); }
+  try { yield api("/api/settings", {key_delay:parseFloat($("#sDelay").value)}); toast(t("tSaved")); }
   catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
-};
+});
 
-$("#file").onchange = async ev => {
+$("#file").onchange = ev => run(function* () {
   const f = ev.target.files[0];
   if (!f) return;
   if (f.size > 20 * 1024 * 1024) { toast(t("tTooBig"), true); ev.target.value = ""; return; }
-  const bytes = new Uint8Array(await f.arrayBuffer());
+  const bytes = new Uint8Array(yield readFile(f));
   let bin = "";
   for (let i = 0; i < bytes.length; i += 8192)
     bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
   busy = true;
   let pv;
-  try { pv = await api("/api/import/preview", {filename:f.name, data:btoa(bin)}); }
+  try { pv = yield api("/api/import/preview", {filename:f.name, data:btoa(bin)}); }
   catch (e) { busy = false; ev.target.value = ""; return toast(e.message, true); }
   busy = false;
   ev.target.value = "";
@@ -1036,15 +1075,15 @@ $("#file").onchange = async ev => {
           return `<div class="muted">${esc(s)}</div>`;
         }).join("") + "</div>";
   }
-  if (!all.length) { await confirmBox(t("impNothing"), html, t("btnGotIt")); return; }
+  if (!all.length) { yield confirmBox(t("impNothing"), html, t("btnGotIt")); return; }
   html += t("impBackup");
-  if (!await confirmBox(t("impConfirm", all.length), html, t("btnImport"))) return;
+  if (!(yield confirmBox(t("impConfirm", all.length), html, t("btnImport")))) return;
   busy = true;
-  try { const j = await api("/api/import/apply", {rows:all, mode:"merge"});
+  try { const j = yield api("/api/import/apply", {rows:all, mode:"merge"});
         toast(t("tImported", j.count)); lastSig = ""; }
   catch (e) { toast(e.message, true); }
   finally { busy = false; refresh(); }
-};
+});
 
 $$(".tabs button").forEach(b => b.onclick = () => {
   $$(".tabs button").forEach(x => x.classList.toggle("sel", x === b));

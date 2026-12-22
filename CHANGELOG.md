@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.3.0
+
+### 变化 / Changed
+- 大幅放宽系统要求：只需要系统自带的 Python 3.4 以上，不再依赖任何第三方库，断网也能装
+  Needs only Python 3.4+ — no third-party packages, installs offline
+  - 自带 evdev / uinput 接口，不再需要 `python3-evdev`
+  - 自带 .xlsx 读取，不再需要 `python3-openpyxl`
+- `.deb` 改用 gzip 压缩，老系统的 dpkg 才解得开（之前是 zstd）
+  `.deb` is gzip-compressed so old dpkg versions can unpack it
+- 界面只用 ES2015 语法，适配老版本浏览器
+  The web UI sticks to ES2015 for older browsers
+
+### 新增 / Added
+- 通用安装包 `barcode-mapper-x.y.z-linux.tar.gz`，给非 Debian/Ubuntu 系的发行版
+  Generic tarball with `install.sh` for non-Debian distributions
+- 没有 systemd 的系统自动改用传统 init 脚本
+  Falls back to a SysV init script when systemd is absent
+- `sudo barcode-mapperd --check` 自检，看这台机器能不能用、缺什么
+  Self-check command for new machines
+
+### 修复 / Fixed
+- 升级后旧界面进程没有退出，打开的还是旧界面
+  The old GUI process survived upgrades
+
 ## 2.2.0
 
 ### 新增 / Added

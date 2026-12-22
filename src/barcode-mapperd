@@ -22,11 +22,16 @@ import sys
 import time
 import traceback
 
-try:
-    from evdev import InputDevice, UInput, ecodes as e, list_devices
-except ImportError:
-    sys.stderr.write("缺少 evdev 库: sudo apt install python3-evdev\n")
-    sys.exit(1)
+sys.dont_write_bytecode = True      # 别在 /usr/lib 里留下 __pycache__
+_here = os.path.dirname(os.path.realpath(__file__))
+for _d in (_here, os.path.join(_here, "..", "lib", "barcode-mapper")):
+    if os.path.exists(os.path.join(_d, "bcm_input.py")):
+        sys.path.insert(0, _d)
+        break
+from bcm_input import (InputDevice, UInput, ecodes as e, find_uinput,  # noqa: E402
+                       list_devices)
+
+VERSION = "2.3.0"
 
 DATA_DIR = os.environ.get("BARCODE_MAPPER_DATA", "/var/lib/barcode-mapper")
 CONFIG_F = os.path.join(DATA_DIR, "config.json")
@@ -60,8 +65,14 @@ RESCAN_SEC = 5.0        # 设备热插拔重扫间隔
 
 
 def log(msg):
-    sys.stdout.write("%s  %s\n" % (time.strftime("%H:%M:%S"), msg))
-    sys.stdout.flush()
+    # 开机服务里的老 Python 默认 ASCII 编码, 直接 print 中文会崩, 所以自己编码。
+    # 日志写不出去也绝不能影响扫码。
+    line = "%s  %s\n" % (time.strftime("%H:%M:%S"), msg)
+    try:
+        sys.stdout.buffer.write(line.encode("utf-8", "replace"))
+        sys.stdout.buffer.flush()
+    except (OSError, ValueError):
+        pass
 
 
 def atomic_write(path, text):
@@ -124,14 +135,6 @@ for _code, _ch in _KP_PAIRS:
 SHIFT_KEYS = {e.KEY_LEFTSHIFT, e.KEY_RIGHTSHIFT}
 ENTER_KEYS = {e.KEY_ENTER, e.KEY_KPENTER}
 TAB_KEYS = {e.KEY_TAB}
-
-UINPUT_CAPS = {
-    e.EV_KEY: sorted(
-        {c for c, _, _ in _PAIRS} | {c for c, _ in _KP_PAIRS}
-        | SHIFT_KEYS | ENTER_KEYS | TAB_KEYS
-    )
-}
-
 
 # ---------------- 配置与映射表 ----------------
 
@@ -340,9 +343,8 @@ class Daemon:
             # 清掉独占生效前残留的半截按键
             time.sleep(0.2)
             try:
-                while st.dev.read_one() is not None:
-                    pass
-            except (OSError, BlockingIOError):
+                st.dev.drain()
+            except OSError:
                 pass
             log("已接管: %s" % st.dev.name)
         except OSError as ex:
@@ -530,7 +532,7 @@ class Daemon:
             "last_error": self.last_error,
             "last_error_code": self.last_error_code,
             "last_error_dev": self.last_error_dev,
-            "version": "2.2.0",
+            "version": VERSION,
         }
         try:
             atomic_write(STATUS_F, json.dumps(status, ensure_ascii=False, indent=2))
@@ -540,7 +542,7 @@ class Daemon:
     # ---- 主循环 ----
 
     def run(self):
-        self.ui = UInput(UINPUT_CAPS, name=VIRTUAL_NAME)
+        self.ui = UInput(VIRTUAL_NAME)
         log("虚拟键盘已创建: %s" % VIRTUAL_NAME)
         time.sleep(0.3)
 
@@ -615,9 +617,47 @@ class Daemon:
         return 0
 
 
+def check():
+    """自检: 换一台新收银机时先跑这个, 一眼看出缺什么"""
+    ok = True
+
+    def item(good, text):
+        log("[%s] %s" % ("OK" if good else "!!", text))
+        return good
+
+    root = os.geteuid() == 0
+    log("barcode-mapper %s / Python %s / %s %s" % (
+        VERSION, sys.version.split()[0], os.uname().release, os.uname().machine))
+    ok &= item(root, "root 权限" if root else "请用 sudo 运行自检 / run with sudo")
+    node = find_uinput()
+    ok &= item(bool(node), "虚拟键盘 uinput: %s" % (node or "内核不支持, 本程序无法工作"))
+    if node and root:
+        try:
+            UInput(VIRTUAL_NAME + "-test").close()
+            item(True, "虚拟键盘可以创建")
+        except OSError as ex:
+            ok = item(False, "虚拟键盘创建失败: %s" % ex)
+    paths = list_devices()
+    ok &= item(bool(paths), "输入设备 %d 个" % len(paths))
+    for path in paths:
+        try:
+            dev = InputDevice(path)
+            log("       %-20s %s" % (path, dev.name))
+            dev.close()
+        except OSError as ex:
+            log("       %-20s %s" % (path, ex))
+    log("结论: " + ("这台机器可以用" if ok else "有问题, 看上面标 !! 的行"))
+    return 0 if ok else 1
+
+
 def main():
+    if "--version" in sys.argv:
+        log(VERSION)
+        return 0
+    if "--check" in sys.argv:
+        return check()
     if os.geteuid() != 0:
-        sys.stderr.write("需要 root 权限运行 (由 systemd 启动)\n")
+        log("需要 root 权限运行 (由系统服务启动)")
         return 1
     try:
         os.makedirs(DATA_DIR, exist_ok=True)

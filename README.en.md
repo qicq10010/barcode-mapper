@@ -66,8 +66,17 @@ remembered. Adding another language means adding one block to the `I18N` object 
 Grab the `.deb` from [Releases](../../releases):
 
 ```bash
-sudo apt install ./barcode-mapper_2.2.0_all.deb
+sudo dpkg -i barcode-mapper_2.3.0_all.deb
 ```
+
+On anything that is not Debian/Ubuntu based, use the `.tar.gz`:
+
+```bash
+tar xzf barcode-mapper-2.3.0-linux.tar.gz
+sudo sh barcode-mapper-2.3.0/install.sh
+```
+
+Run `sudo barcode-mapperd --check` to see whether a machine is supported.
 
 Then open **条码映射管理** from the application menu, or run `barcode-mapper-gui`.
 
@@ -83,9 +92,10 @@ cd barcode-mapper
 
 | | |
 |---|---|
-| OS | Debian / Ubuntu family with systemd |
-| Tested on | Xubuntu 22.04 (amd64) |
-| Packages | `python3` (≥3.8), `python3-evdev`; `python3-openpyxl` for `.xlsx` import |
+| OS | Desktop Linux with Python 3.4+ and a kernel with uinput; no network needed |
+| Install-tested on | Ubuntu 14.04 / 16.04 / 18.04 / 22.04 |
+| Expected to work, untested | Debian 8+, Mint, Deepin, UOS, Kylin, CentOS/Fedora, openSUSE, Arch |
+| Packages | none |
 | Scanner | USB HID keyboard mode (the default for most scanners) |
 | Browser | any — the GUI is a local page, Firefox and Chromium both work |
 
@@ -191,7 +201,7 @@ Issues and pull requests welcome, particularly:
 - **Scanner compatibility reports** — model, vendor, and whether it worked
 - **Distro reports** beyond Ubuntu 22.04
 
-Keep it dependency-free where possible: the daemon needs only `evdev`, and the GUI is
+Keep it dependency-free where possible: everything is Python 3.4 standard library, and the GUI is
 Python standard library plus one HTML file, which is deliberate — this runs on
 machines nobody wants to debug.
 

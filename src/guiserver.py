@@ -20,13 +20,18 @@ import io
 import json
 import os
 import re
-import secrets
 import socket
+import socketserver
 import sys
 import threading
 import time
-from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from collections import OrderedDict
+from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import bcm_xlsx  # noqa: E402
 
 DATA_DIR = os.environ.get("BARCODE_MAPPER_DATA", "/var/lib/barcode-mapper")
 WEB_DIR = os.environ.get(
@@ -59,7 +64,7 @@ NEVER_GRAB = [
 # 高危: 允许勾选但会警告
 RISKY = ["keyboard"]
 
-TOKEN = secrets.token_urlsafe(24)
+TOKEN = base64.urlsafe_b64encode(os.urandom(24)).decode("ascii")
 LOCK = threading.Lock()
 
 
@@ -197,14 +202,9 @@ def parse_table(filename, data_bytes):
 
     if name.endswith((".xlsx", ".xlsm")):
         try:
-            import openpyxl
-        except ImportError:
-            raise RuntimeError("@no_openpyxl")
-        wb = openpyxl.load_workbook(io.BytesIO(data_bytes), data_only=True)
-        ws = wb[wb.sheetnames[0]]
-        raw_rows = []
-        for r in ws.iter_rows(values_only=True):
-            raw_rows.append(list(r) if r else [])
+            raw_rows = bcm_xlsx.read_rows(data_bytes)
+        except Exception:
+            raise RuntimeError("@bad_xlsx")
     else:
         text = None
         for enc in ("utf-8-sig", "gbk", "utf-8", "latin-1"):
@@ -352,7 +352,6 @@ class Handler(BaseHTTPRequestHandler):
                 "alive": alive,
                 "recent": recent if isinstance(recent, list) else [],
                 "devices": list_input_devices(),
-                "has_xlsx": _has_openpyxl(),
             })
         if path == "/api/export":
             with LOCK:
@@ -578,7 +577,8 @@ class Handler(BaseHTTPRequestHandler):
                     backup = ""
             if mode == "replace":
                 rows = []
-            cur = {r["src"]: r for r in rows}
+            # 老 Python 的 dict 不保序, 用 OrderedDict 才不会把表打乱
+            cur = OrderedDict((r["src"], r) for r in rows)
             for r in clean:
                 cur[r["src"]] = r
             merged = list(cur.values())
@@ -621,14 +621,6 @@ def _daemon_alive(status):
     return age < 15
 
 
-def _has_openpyxl():
-    try:
-        import openpyxl  # noqa: F401
-        return True
-    except ImportError:
-        return False
-
-
 def port_in_use(host, port):
     s = socket.socket()
     s.settimeout(0.4)
@@ -639,6 +631,11 @@ def port_in_use(host, port):
         return False
     finally:
         s.close()
+
+
+class Server(socketserver.ThreadingMixIn, HTTPServer):
+    """ThreadingHTTPServer 要 Python 3.7+, 自己拼一个"""
+    daemon_threads = True
 
 
 def main():
@@ -661,8 +658,7 @@ def main():
         sys.stderr.write("无法写入 %s: %s\n" % (TOKEN_F, ex))
         return 1
 
-    srv = ThreadingHTTPServer((HOST, PORT), Handler)
-    srv.daemon_threads = True
+    srv = Server((HOST, PORT), Handler)
     print(TOKEN)
     sys.stdout.flush()
     try:

@@ -22,7 +22,7 @@ die() {
 
 # guiserver 启动后会在第一行打印 token;
 # 如果服务已经在跑, 它会打印现有 token 然后立刻退出。
-setsid /usr/bin/python3 "$SERVER" >"$OUT" 2>"$ERR" &
+PYTHONIOENCODING=utf-8 setsid python3 "$SERVER" >"$OUT" 2>"$ERR" &
 
 TOKEN=""
 i=0
@@ -40,16 +40,25 @@ fi
 
 URL="http://127.0.0.1:${PORT}/?t=${TOKEN}"
 
-if command -v firefox >/dev/null 2>&1; then
-    firefox --new-window "$URL" >/dev/null 2>&1 &
-elif command -v chromium >/dev/null 2>&1; then
-    chromium --app="$URL" >/dev/null 2>&1 &
-elif command -v chromium-browser >/dev/null 2>&1; then
-    chromium-browser --app="$URL" >/dev/null 2>&1 &
-elif command -v xdg-open >/dev/null 2>&1; then
-    xdg-open "$URL" >/dev/null 2>&1 &
-else
-    die "找不到浏览器。请手动打开:\n$URL"
-fi
-
-exit 0
+# 不同机器装的浏览器不一样, 挨个找
+for B in chromium chromium-browser google-chrome google-chrome-stable microsoft-edge \
+         browser360-cn uos-browser qaxbrowser-safe; do
+    if command -v firefox >/dev/null 2>&1; then break; fi
+    if command -v "$B" >/dev/null 2>&1; then
+        "$B" --app="$URL" >/dev/null 2>&1 &
+        exit 0
+    fi
+done
+for B in firefox firefox-esr; do
+    if command -v "$B" >/dev/null 2>&1; then
+        "$B" --new-window "$URL" >/dev/null 2>&1 &
+        exit 0
+    fi
+done
+for B in xdg-open x-www-browser sensible-browser gnome-www-browser epiphany midori; do
+    if command -v "$B" >/dev/null 2>&1; then
+        "$B" "$URL" >/dev/null 2>&1 &
+        exit 0
+    fi
+done
+die "找不到浏览器。请手动打开:\n$URL"
