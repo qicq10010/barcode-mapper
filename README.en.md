@@ -66,14 +66,14 @@ remembered. Adding another language means adding one block to the `I18N` object 
 Grab the `.deb` from [Releases](../../releases):
 
 ```bash
-sudo dpkg -i barcode-mapper_2.3.0_all.deb
+sudo dpkg -i barcode-mapper_2.3.1_all.deb
 ```
 
 On anything that is not Debian/Ubuntu based, use the `.tar.gz`:
 
 ```bash
-tar xzf barcode-mapper-2.3.0-linux.tar.gz
-sudo sh barcode-mapper-2.3.0/install.sh
+tar xzf barcode-mapper-2.3.1-linux.tar.gz
+sudo sh barcode-mapper-2.3.1/install.sh
 ```
 
 Run `sudo barcode-mapperd --check` to see whether a machine is supported.

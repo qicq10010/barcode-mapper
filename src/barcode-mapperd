@@ -31,7 +31,7 @@ for _d in (_here, os.path.join(_here, "..", "lib", "barcode-mapper")):
 from bcm_input import (InputDevice, UInput, ecodes as e, find_uinput,  # noqa: E402
                        list_devices)
 
-VERSION = "2.3.0"
+VERSION = "2.3.1"
 
 DATA_DIR = os.environ.get("BARCODE_MAPPER_DATA", "/var/lib/barcode-mapper")
 CONFIG_F = os.path.join(DATA_DIR, "config.json")

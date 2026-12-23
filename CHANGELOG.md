@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.3.1
+
+### 修复 / Fixed
+- 「扫码枪」页勾不上：没保存的勾会被界面的自动刷新冲掉。现在一勾就保存，不用再点按钮
+  Scanner ticks were wiped by the auto-refresh before being saved; ticking now saves at once
+- 改动勾选时，不再把暂时没插的扫码枪从设置里删掉
+  Changing the selection no longer forgets scanners that are currently unplugged
+- 更正了「怎么认出哪个是扫码枪」的说明
+  Corrected the hint on how to identify the scanner
+
 ## 2.3.0
 
 ### 变化 / Changed

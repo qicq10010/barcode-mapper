@@ -58,14 +58,14 @@ HID 键盘模式的扫码枪，本质上就是一个打字飞快的键盘。本�
 从 [Releases](../../releases) 下载 `.deb`：
 
 ```bash
-sudo dpkg -i barcode-mapper_2.3.0_all.deb
+sudo dpkg -i barcode-mapper_2.3.1_all.deb
 ```
 
 不是 Debian / Ubuntu 系的，下载 `.tar.gz`：
 
 ```bash
-tar xzf barcode-mapper-2.3.0-linux.tar.gz
-sudo sh barcode-mapper-2.3.0/install.sh
+tar xzf barcode-mapper-2.3.1-linux.tar.gz
+sudo sh barcode-mapper-2.3.1/install.sh
 ```
 
 装完不确定这台机器能不能用，跑 `sudo barcode-mapperd --check`。

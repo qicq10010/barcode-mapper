@@ -281,7 +281,6 @@ code{background:#eef1f4;padding:1px 6px;border-radius:4px;font-size:13.5px}
       <span data-i18n="devNoteBody"></span>
     </div>
     <div id="devs"></div>
-    <div class="ftr"><button class="btn pri" id="bDev" data-i18n="btnDevSave"></button></div>
   </section>
 
   <!-- ============ 导入 ============ -->
@@ -396,8 +395,8 @@ zh: {
 
   devTitle:"选择要接管的扫码枪", devSub:"勾上就生效，不用重启",
   devNoteHead:"怎么认出哪个是扫码枪",
-  devNoteBody:"拿不准就先不勾，用扫码枪扫一下，到「映射表」页看「最近扫过的条码」——有记录就说明已经勾对了。键盘、触摸屏、支付设备已经自动锁住，勾不了。",
-  btnDevSave:"保存选择", devEmpty:"没读到输入设备",
+  devNoteBody:"把扫码枪的 USB 线拔掉，等几秒，下面少掉的那个就是它；插回去再勾上。勾好后扫一下，「映射表」页的「最近扫过的条码」里有记录就对了。灰色的是触摸屏、鼠标、支付设备，已经锁住；收银台的键盘没有锁，千万别勾。",
+  devEmpty:"没读到输入设备",
   whyBlock:"系统设备或已被保护，不能接管", whyRisky:"名字里带 keyboard，确认是扫码枪再勾",
   devTaken:"　· 已接管",
   riskyTitle:"确认这是扫码枪？",
@@ -434,7 +433,7 @@ zh: {
   delBody:"<p>这些商品以后扫出来就是原本的条码了。</p><p class=\"muted\">删掉不能撤销，建议先点「导出备份」。</p>",
   delYes:"删除", tDeleted:"已删除 {0} 条",
   tExported:"已下载到「下载」文件夹", tExportFail:"导出失败",
-  tDevSaved:"已保存，接管 {0} 个设备", tDevNone:"已全部取消接管", tSaved:"已保存",
+  tDevOn:"已勾选，马上生效", tDevOff:"已取消，这把枪恢复原样", tSaved:"已保存",
   tTooBig:"文件太大",
   statAdd:"新增", statUpd:"修改", statSame:"已存在不变",
   updHead:"下面这些会被改掉原来的对应关系", updMore:"…还有 {0} 条",
@@ -497,10 +496,10 @@ en: {
   cntAll:"{0} total", cntFilter:"{0} of {1} shown",
   emptyNone:"No mappings yet — add the first one above", emptyNoMatch:"Nothing matches that search",
 
-  devTitle:"Choose which scanners to take over", devSub:"Takes effect on save, no restart",
+  devTitle:"Choose which scanners to take over", devSub:"Takes effect as soon as you tick, no restart",
   devNoteHead:"How to tell which one is the scanner",
-  devNoteBody:"If you are unsure, leave it unticked, scan something, and check \"recently scanned codes\" on the Mappings tab — if the code shows up, you picked the right device. Keyboards, touchscreens and payment dongles are locked out and cannot be selected.",
-  btnDevSave:"Save selection", devEmpty:"No input devices found",
+  devNoteBody:"Unplug the scanner and wait a few seconds: the entry that disappears is the scanner. Plug it back in and tick it. Then scan something — if it shows up under recently scanned codes on the Mappings tab, you picked the right one. Greyed-out entries (touchscreens, mice, payment dongles) are locked. Your keyboard is not locked, so do not tick it.",
+  devEmpty:"No input devices found",
   whyBlock:"System or protected device — cannot be taken over",
   whyRisky:"Name contains \"keyboard\" — make sure this is a scanner",
   devTaken:"　· taken over",
@@ -539,7 +538,7 @@ en: {
   delBody:"<p>Those items will scan as their original codes from now on.</p><p class=\"muted\">This cannot be undone — consider exporting a backup first.</p>",
   delYes:"Delete", tDeleted:"Deleted {0}",
   tExported:"Saved to your Downloads folder", tExportFail:"Export failed",
-  tDevSaved:"Saved — {0} devices taken over", tDevNone:"All devices released", tSaved:"Saved",
+  tDevOn:"Selected — active now", tDevOff:"Released — back to normal", tSaved:"Saved",
   tTooBig:"File too large",
   statAdd:"added", statUpd:"changed", statSame:"unchanged",
   updHead:"These existing mappings will be overwritten", updMore:"…and {0} more",
@@ -826,14 +825,27 @@ function renderDevices() {
       </div></label>`;
   }).join("") || '<div class="empty">' + esc(t("devEmpty")) + '</div>';
 
-  $$("#devs input[type=checkbox]").forEach(c => c.onchange = () => run(function* () {
-    if (!c.checked) return;
-    const d = ST.devices.find(x => x.name === c.dataset.n);
-    if (!d || !d.risky) return;
-    const ok = yield confirmBox(t("riskyTitle"),
-      `<p><b>${esc(d.name)}</b></p>` + t("riskyBody"), t("riskyYes"));
-    if (!ok) { c.checked = false; c.closest(".dev").classList.remove("sel"); }
-  }));
+  $$("#devs input[type=checkbox]").forEach(c => c.onchange = () => toggleDevice(c.dataset.n, c.checked));
+}
+
+/* 勾选立刻保存。不能等用户点"保存": 列表会定时重画, 没保存的勾会被冲掉 */
+function toggleDevice(name, on) {
+  return run(function* () {
+    const low = name.toLowerCase();
+    busy = true;            // 弹窗和保存期间暂停自动刷新
+    try {
+      const d = ST.devices.find(x => x.name === name);
+      if (on && d && d.risky && !(yield confirmBox(t("riskyTitle"),
+          `<p><b>${esc(name)}</b></p>` + t("riskyBody"), t("riskyYes")))) return;
+      // 按名字片段匹配: 取消时把能匹配到它的条目都去掉; 其它条目(包括暂时没插的枪)原样保留
+      const names = (ST.config.devices || []).filter(p => !low.includes(p.toLowerCase()));
+      if (on) names.push(name);
+      const j = yield api("/api/devices", {devices: names});
+      ST.config.devices = j.devices;
+      toast(on ? t("tDevOn") : t("tDevOff"));
+    } catch (e) { toast(e.message, true); }
+    finally { busy = false; renderDevices(); refresh(); }
+  });
 }
 
 function fillSettings() {
@@ -1014,15 +1026,6 @@ $("#bExport").onclick = () => run(function* () {
     setTimeout(() => URL.revokeObjectURL(url), 3000);
     toast(t("tExported"));
   } catch (e) { toast(t("tExportFail"), true); }
-});
-
-$("#bDev").onclick = () => run(function* () {
-  const names = $$("#devs input[type=checkbox]:checked").map(c => c.dataset.n);
-  busy = true;
-  try { yield api("/api/devices", {devices:names});
-        toast(names.length ? t("tDevSaved", names.length) : t("tDevNone")); }
-  catch (e) { toast(e.message, true); }
-  finally { busy = false; refresh(); }
 });
 
 $("#bKill").onclick = () => run(function* () {
