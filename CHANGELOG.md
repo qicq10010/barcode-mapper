@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.3.2
+
+### 修复 / Fixed
+- 偶尔扫码卡顿：以前要等硬盘写完记录才输出条码，现在先输出，记录交给后台线程写
+  Occasional lag — codes are now typed first; disk writes moved to a background thread
+- 查找新扫码枪时不再反复打开其它输入设备
+  Hot-plug scan no longer opens unrelated input devices
+- 系统太忙丢了按键时，丢弃不完整的条码并记日志，不再输出错码
+  Incomplete scans (kernel buffer overrun) are dropped instead of typed
+
+### 变化 / Changed
+- 日志里每次扫码带上耗时，例如 `[17ms]`
+  The log shows how long each scan took
+- 后台优先级提高并常驻内存；界面最小化时不再刷新
+  Daemon runs at higher priority and stays in RAM; the UI stops polling when hidden
+
 ## 2.3.1
 
 ### 修复 / Fixed

@@ -19,6 +19,7 @@ import os
 import select
 import signal
 import sys
+import threading
 import time
 import traceback
 
@@ -28,10 +29,10 @@ for _d in (_here, os.path.join(_here, "..", "lib", "barcode-mapper")):
     if os.path.exists(os.path.join(_d, "bcm_input.py")):
         sys.path.insert(0, _d)
         break
-from bcm_input import (InputDevice, UInput, ecodes as e, find_uinput,  # noqa: E402
-                       list_devices)
+from bcm_input import (InputDevice, UInput, device_name, ecodes as e,  # noqa: E402
+                       find_uinput, list_devices)
 
-VERSION = "2.3.1"
+VERSION = "2.3.2"
 
 DATA_DIR = os.environ.get("BARCODE_MAPPER_DATA", "/var/lib/barcode-mapper")
 CONFIG_F = os.path.join(DATA_DIR, "config.json")
@@ -75,14 +76,15 @@ def log(msg):
         pass
 
 
-def atomic_write(path, text):
+def atomic_write(path, text, sync=True):
     """原子写入, 并把属主改回数据目录的属主,
     这样 root 写过的文件, 普通用户的图形界面照样能改。"""
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
         f.flush()
-        os.fsync(f.fileno())
+        if sync:
+            os.fsync(f.fileno())
     os.replace(tmp, path)
     try:
         os.chmod(path, 0o664)
@@ -94,6 +96,47 @@ def atomic_write(path, text):
             os.chown(path, d.st_uid, d.st_gid)
     except OSError:
         pass
+
+
+class BackgroundWriter(object):
+    """状态和最近扫描交给单独的线程写。
+    收银机硬盘偶尔会卡几百毫秒, 绝不能让扫码跟着等。"""
+
+    def __init__(self):
+        self.pending = {}
+        self.cond = threading.Condition()
+        self.thread = None
+
+    def put(self, path, text):
+        """text 为 None 表示内容没变, 只刷新文件时间"""
+        with self.cond:
+            if text is not None or path not in self.pending:
+                self.pending[path] = text
+            if self.thread is None:
+                threading.stack_size(256 * 1024)
+                self.thread = threading.Thread(target=self._run)
+                self.thread.daemon = True
+                self.thread.start()
+            self.cond.notify()
+
+    def _run(self):
+        while True:
+            with self.cond:
+                while not self.pending:
+                    self.cond.wait()
+                path, text = self.pending.popitem()
+            self._write(path, text)
+
+    @staticmethod
+    def _write(path, text):
+        try:
+            if text is None:
+                os.utime(path, None)
+            else:
+                # 丢了也无所谓的数据, 不强制落盘
+                atomic_write(path, text, sync=False)
+        except OSError:
+            pass
 
 
 # ---------------- 键码对照表 ----------------
@@ -239,8 +282,11 @@ class ScannerState:
         self.gaps = []
         self.strikes = 0
         self.grabbed = False
+        self.lost = False       # 内核缓冲溢出过, 这一串不可信
+        self.enter_ts = 0.0     # 回车到达内核的时间, 用来统计耗时
 
     def clear(self):
+        self.lost = False
         self.buf = []
         self.shift = 0
         self.gaps = []
@@ -258,6 +304,9 @@ class Daemon:
         self.running = True
         self.last_rescan = 0.0
         self.last_status = 0.0
+        self.last_status_data = None
+        self.last_beat = 0.0
+        self.writer = BackgroundWriter()
         self.recent = []
         self.started_at = time.time()
         self.last_error = ""        # 人读的日志文本
@@ -286,10 +335,7 @@ class Daemon:
         self.recent = [item] + [r for r in self.recent if r.get("code") != code]
         limit = int(self.cfg.get("recent_limit") or 40)
         self.recent = self.recent[:limit]
-        try:
-            atomic_write(RECENT_F, json.dumps(self.recent, ensure_ascii=False))
-        except Exception:
-            pass
+        self.writer.put(RECENT_F, json.dumps(self.recent, ensure_ascii=False))
 
     # ---- 设备 ----
 
@@ -313,6 +359,10 @@ class Daemon:
 
         for path in list_devices():
             if path in opened:
+                continue
+            # 先看名字, 不是要接管的就别打开: 反复开关触摸屏等设备会拖慢扫码
+            name = device_name(path)
+            if name is not None and not self._wanted(name):
                 continue
             try:
                 dev = InputDevice(path)
@@ -444,8 +494,13 @@ class Daemon:
     def finish(self, st, enter_key):
         raw = "".join(st.buf)
         gaps = list(st.gaps)
+        lost = st.lost
         st.clear()
         if not raw:
+            return
+        if lost and st.grabbed:
+            # 少了几位的条码可能刚好是另一个商品, 宁可让人重扫
+            log("这一串按键不完整, 已丢弃, 请重扫: %s" % raw)
             return
         if st.grabbed and self._check_human(st, raw, gaps):
             return
@@ -463,20 +518,22 @@ class Daemon:
             return
 
         new = self.mapping.get(raw)
+        # 先把条码发出去, 其它事都排在后面
+        if st.grabbed:
+            self.emit(raw if new is None else new, enter_key)
+            ms = (time.time() - st.enter_ts) * 1000
+            cost = "  [%.0fms]" % ms if enter_key and 0 <= ms < 60000 else ""
+            if new is None:
+                log("透传  %s%s" % (raw, cost))
+            else:
+                log("映射  %s -> %s%s" % (raw, new, cost))
+        # 开关关闭时只记录, 原始按键自己直通, 不能再输出一遍
         self._push_recent(raw, st.dev.name, new)
 
-        if not st.grabbed:
-            # 开关关闭时只记录, 原始按键自己直通, 不能再输出一遍
-            return
-
-        if new is None:
-            log("透传  %s" % raw)
-            self.emit(raw, enter_key)
-        else:
-            log("映射  %s -> %s" % (raw, new))
-            self.emit(new, enter_key)
-
     def handle(self, st, ev):
+        if ev.type == e.EV_SYN and ev.code == e.SYN_DROPPED:
+            st.lost = True
+            return
         if ev.type != e.EV_KEY:
             return
         code, val = ev.code, ev.value
@@ -494,6 +551,7 @@ class Daemon:
         prev, st.last_ts = st.last_ts, now
 
         if code in ENTER_KEYS or code in TAB_KEYS:
+            st.enter_ts = ev.ts
             self.finish(st, code)
             return
 
@@ -527,17 +585,20 @@ class Daemon:
             "mapping_count": len(self.mapping.table),
             "started_at": time.strftime("%Y-%m-%d %H:%M:%S",
                                         time.localtime(self.started_at)),
-            "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "paused": sorted(self.paused),
             "last_error": self.last_error,
             "last_error_code": self.last_error_code,
             "last_error_dev": self.last_error_dev,
             "version": VERSION,
         }
-        try:
-            atomic_write(STATUS_F, json.dumps(status, ensure_ascii=False, indent=2))
-        except Exception:
-            pass
+        # 内容没变就每 5 秒只刷新一下文件时间, 界面靠它判断后台还活着
+        if force or status != self.last_status_data:
+            self.last_status_data = status
+            self.last_beat = now
+            self.writer.put(STATUS_F, json.dumps(status, ensure_ascii=False, indent=2))
+        elif now - self.last_beat >= 5.0:
+            self.last_beat = now
+            self.writer.put(STATUS_F, None)
 
     # ---- 主循环 ----
 
@@ -650,6 +711,20 @@ def check():
     return 0 if ok else 1
 
 
+def keep_responsive():
+    """机器忙的时候也要先响应扫码; 失败不影响使用"""
+    try:
+        os.nice(-10)
+    except OSError:
+        pass
+    try:
+        # 锁在内存里: 小内存收银机会把闲置程序换到硬盘, 下一次扫码就要等它读回来
+        import ctypes
+        ctypes.CDLL(None).mlockall(3)
+    except Exception:
+        pass
+
+
 def main():
     if "--version" in sys.argv:
         log(VERSION)
@@ -664,6 +739,7 @@ def main():
     except OSError:
         pass
 
+    keep_responsive()
     app = Daemon()
 
     def on_signal(signum, frame):
@@ -690,6 +766,7 @@ def main():
             app.last_error_code = "stopped"
             app.states = {}
             app.write_status(force=True)
+            time.sleep(0.3)         # 等后台线程写完最后一次状态
         except Exception:
             pass
         log("已退出, 扫码枪恢复直通")

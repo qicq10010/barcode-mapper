@@ -23,6 +23,7 @@ class _Codes(object):
     EV_SYN = 0
     EV_KEY = 1
     SYN_REPORT = 0
+    SYN_DROPPED = 3
 
 
 ecodes = _Codes()
@@ -54,9 +55,10 @@ UINPUT_NODES = ("/dev/uinput", "/dev/input/uinput", "/dev/misc/uinput")
 
 
 class InputEvent(object):
-    __slots__ = ("type", "code", "value")
+    __slots__ = ("ts", "type", "code", "value")
 
-    def __init__(self, type_, code, value):
+    def __init__(self, ts, type_, code, value):
+        self.ts = ts
         self.type = type_
         self.code = code
         self.value = value
@@ -64,6 +66,16 @@ class InputEvent(object):
 
 def list_devices():
     return sorted(glob.glob("/dev/input/event*"))
+
+
+def device_name(path):
+    """不打开设备就读到它的名字; 读不到返回 None"""
+    p = "/sys/class/input/%s/device/name" % os.path.basename(path)
+    try:
+        with open(p, "rb") as f:
+            return f.read().strip().decode("utf-8", "replace")
+    except OSError:
+        return None
 
 
 class InputDevice(object):
@@ -86,7 +98,7 @@ class InputDevice(object):
     def read(self):
         """取出当前所有待读事件; 没有就返回空表; 设备拔掉抛 OSError"""
         try:
-            data = os.read(self.fd, _EVENT.size * 64)
+            data = os.read(self.fd, _EVENT.size * 256)
         except OSError as ex:
             if ex.errno in (errno.EAGAIN, errno.EINTR):
                 return []
@@ -95,8 +107,8 @@ class InputDevice(object):
             raise OSError(errno.ENODEV, "device closed")
         out = []
         for off in range(0, len(data) - _EVENT.size + 1, _EVENT.size):
-            _s, _us, t, c, v = _EVENT.unpack_from(data, off)
-            out.append(InputEvent(t, c, v))
+            sec, usec, t, c, v = _EVENT.unpack_from(data, off)
+            out.append(InputEvent(sec + usec / 1e6, t, c, v))
         return out
 
     def drain(self):

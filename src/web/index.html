@@ -637,7 +637,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,
 
 let ST = {config:{}, mappings:[], status:{}, recent:[], devices:[], alive:false};
 let editing = null;
-let lastSig = "";
+let lastSig = "", lastRecentSig = "", lastDevSig = "";
 let selected = new Set();
 let busy = false;
 
@@ -876,17 +876,21 @@ function clearForm() {
 /* ==================== 刷新 ==================== */
 
 function refresh() { return run(function* () {
-  if (busy) return;
+  if (busy || document.hidden) return;     // 窗口最小化时不刷新, 省 CPU
   try {
-    ST = yield api("/api/state");
+    const next = yield api("/api/state");
+    if (busy) return;                      // 等待期间用户开始操作了, 这份已过时
+    ST = next;
     renderMaster();
-    renderRecent();
     const sig = JSON.stringify(ST.mappings);
+    const rsig = sig + JSON.stringify(ST.recent);
+    if (rsig !== lastRecentSig) { lastRecentSig = rsig; renderRecent(); }
     if (sig !== lastSig) {
       lastSig = sig; selected.clear(); $("#chkAll").checked = false;
       updateDelBtn(); renderTable();
     }
-    if (!$("#p-dev").hidden) renderDevices();
+    const dsig = JSON.stringify([ST.devices, ST.config.devices, ST.status.devices]);
+    if (!$("#p-dev").hidden && dsig !== lastDevSig) { lastDevSig = dsig; renderDevices(); }
   } catch (e) {
     $("#svcPill").className = "pill bad";
     $("#svcPill").textContent = t("pillLost");
@@ -1098,6 +1102,7 @@ $$(".tabs button").forEach(b => b.onclick = () => {
 applyLang();
 refresh();
 setInterval(refresh, 2500);
+document.addEventListener("visibilitychange", refresh);
 </script>
 </body>
 </html>
