@@ -32,7 +32,7 @@ for _d in (_here, os.path.join(_here, "..", "lib", "barcode-mapper")):
 from bcm_input import (InputDevice, UInput, device_name, ecodes as e,  # noqa: E402
                        find_uinput, list_devices)
 
-VERSION = "2.3.2"
+VERSION = "2.3.3"
 
 DATA_DIR = os.environ.get("BARCODE_MAPPER_DATA", "/var/lib/barcode-mapper")
 CONFIG_F = os.path.join(DATA_DIR, "config.json")
@@ -283,6 +283,7 @@ class ScannerState:
         self.strikes = 0
         self.grabbed = False
         self.lost = False       # 内核缓冲溢出过, 这一串不可信
+        self.quiet_until = 0.0  # 刚接管, 此刻之前到的按键不可信
         self.enter_ts = 0.0     # 回车到达内核的时间, 用来统计耗时
 
     def clear(self):
@@ -390,12 +391,10 @@ class Daemon:
         try:
             st.dev.grab()
             st.grabbed = True
-            # 清掉独占生效前残留的半截按键
-            time.sleep(0.2)
-            try:
-                st.dev.drain()
-            except OSError:
-                pass
+            # 接管瞬间可能正好在扫码, 前半截已经漏给收银软件了。
+            # 这段时间内到的按键连同它所在的那一整串都作废, 但不停下来等,
+            # 免得拖住其它扫码枪。
+            st.quiet_until = time.time() + 0.2
             log("已接管: %s" % st.dev.name)
         except OSError as ex:
             self.last_error = "独占失败 / grab failed %s: %s" % (st.dev.name, ex)
@@ -523,6 +522,8 @@ class Daemon:
             self.emit(raw if new is None else new, enter_key)
             ms = (time.time() - st.enter_ts) * 1000
             cost = "  [%.0fms]" % ms if enter_key and 0 <= ms < 60000 else ""
+            if cost and ms > 200:
+                cost += " 慢/SLOW"
             if new is None:
                 log("透传  %s%s" % (raw, cost))
             else:
@@ -549,6 +550,8 @@ class Daemon:
 
         now = time.time()
         prev, st.last_ts = st.last_ts, now
+        if now < st.quiet_until:
+            st.lost = True
 
         if code in ENTER_KEYS or code in TAB_KEYS:
             st.enter_ts = ev.ts
@@ -600,6 +603,16 @@ class Daemon:
             self.last_beat = now
             self.writer.put(STATUS_F, None)
 
+    def _wait_time(self):
+        """有半串条码在等结尾时, 到点就醒, 不多等"""
+        wait = 0.2
+        limit = float(self.cfg.get("frame_timeout") or 0.3)
+        now = time.time()
+        for st in self.states.values():
+            if st.buf:
+                wait = min(wait, max(0.002, limit - (now - st.last_ts)))
+        return wait
+
     # ---- 主循环 ----
 
     def run(self):
@@ -643,7 +656,7 @@ class Daemon:
             fds = list(self.states.keys())
             if fds:
                 try:
-                    r, _, _ = select.select(fds, [], [], 0.2)
+                    r, _, _ = select.select(fds, [], [], self._wait_time())
                 except (OSError, ValueError):
                     for fd in fds:
                         if fd in self.states:

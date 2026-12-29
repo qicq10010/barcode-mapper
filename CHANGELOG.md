@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.3.3
+
+### 修复 / Fixed
+- 接上一把扫码枪时，不再让其它扫码枪停顿 0.2 秒
+  Attaching one scanner no longer pauses the others for 0.2 s
+- 接管瞬间正好在扫的那一串整串作废，不会输出残缺条码
+  A scan already in progress when a device is grabbed is discarded whole
+- 不发送回车的扫码枪，等待时间从最多约 0.5 秒缩短到 0.3 秒
+  Scanners that send no Enter wait 0.3 s instead of up to 0.5 s
+
+### 变化 / Changed
+- 单次扫码超过 200 毫秒时，日志会标「慢/SLOW」
+  Scans slower than 200 ms are flagged in the log
+
 ## 2.3.2
 
 ### 修复 / Fixed
